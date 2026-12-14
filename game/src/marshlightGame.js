@@ -1,6 +1,6 @@
 // Marshlight: Wild Catch — cast, read the bobber, fight on tension, fill the logbook.
 import { SPECIES, SPOTS, RARITY, pickSpecies, rollWeight } from './speciesCatalog.js';
-import { marketRow, hottestMover, saleValue } from './fishMarket.js';
+import { marketPrice, sellQuote, topSeller } from './fishMarket.js';
 import { drawFish } from './fishRenderer.js';
 import { drawScene, drawAngler } from './sceneRenderer.js';
 
@@ -82,13 +82,14 @@ function hookFish() {
 }
 function landFish() {
   const { sp, kg } = S.fish;
-  const value = saleValue(sp, kg, S.day); // sold at today's market price
+  const quote = sellQuote(sp, kg, S.day, S.gear.fashion);
+  const value = quote.total; // today's sell value plus stated bonuses
   const isNew = S.log[sp.id].count === 0;
   S.log[sp.id].count++;
   S.log[sp.id].best = Math.max(S.log[sp.id].best, kg);
   S.coins += value; S.coinsToday += value;
   S.caughtToday++; S.kgToday = +(S.kgToday + kg).toFixed(1);
-  S.lastCatch = { sp, kg, value, isNew };
+  S.lastCatch = { sp, kg, value, quote, isNew };
   S.mode = 'caught';
   S.message = 'SPACE to keep fishing';
   beep(1046, 0.25, 'triangle');
@@ -256,21 +257,22 @@ function drawHud() {
   ctx.fillStyle = '#274b3a'; panel(318, 84, 148, 18, 9);
   ctx.fillStyle = '#f2c14e'; panel(318, 84, 148 * Math.min(1, S.caughtToday / S.questTarget), 18, 9);
   text(S.caughtToday + '/' + S.questTarget + ' fish', 392, 94, 13, '#17352a', 'center', 800);
-  // market ticker: today's biggest price mover, BEFORE -> AFTER in coins
-  const hot = hottestMover(S.day);
+  // market ticker: today's top seller and the outfit bonus on every sale
+  const hot = topSeller(S.day);
   ctx.fillStyle = 'rgba(16,34,28,0.88)'; panel(492, 76, 560, 34, 10);
-  text('FISH MARKET', 508, 93, 15, '#ffd166');
-  text(hot.species.name + '  ' + hot.before + 'c → ' + hot.after + 'c', 640, 93, 16, '#ffffff');
-  text((hot.up ? '▲ +' : '▼ ') + hot.pct + '%', 1036, 93, 16, hot.up ? '#57cc7a' : '#ff8a7a', 'right', 800);
+  text('TOP SELLER', 508, 93, 15, '#ffd166');
+  text(hot.species.name + ' · ' + hot.price + ' coins', 640, 93, 17, '#ffffff');
+  text('+' + Math.min(15, S.gear.fashion * 5) + '% outfit', 1036, 93, 15, '#57cc7a', 'right', 800);
   // bottom buttons
-  const btns = [['LOGBOOK [L]', 14], ['SHOP [B]', 196], ['SOUND [M]', 348]];
+  const btns = [['JOURNAL [L]', 14], ['SHOP [B]', 196], ['SOUND [M]', 348]];
   for (const [label, bx] of btns) {
     ctx.fillStyle = 'rgba(16,34,28,0.92)'; panel(bx, H - 58, 168, 44, 12);
     text(label, bx + 84, H - 35, 18, '#ffffff', 'center');
   }
   ctx.fillStyle = '#f59e42'; panel(W - 246, H - 58, 232, 44, 12);
   text('CAST [Space]', W - 130, H - 35, 21, '#2a1a08', 'center', 800);
-  // message
+  // message (the fight gauge carries its own status line instead)
+  if (S.mode === 'fight') return;
   ctx.fillStyle = 'rgba(16,34,28,0.88)';
   const mw = ctx.measureText(S.message).width + 190;
   panel(W / 2 - mw / 2, H - 112, mw, 38, 19);
@@ -295,110 +297,146 @@ function drawFight() {
   const inSweet = S.tension >= SWEET_LO && S.tension <= SWEET_HI;
   const perfect = Math.abs(S.tension - 0.5) <= PERFECT_BAND;
   const status = perfect ? 'PERFECT — DEAD CENTRE!'
-    : inSweet ? 'GREAT — IN THE SWEET SPOT'
+    : inSweet ? 'GREAT — OPTIMAL TENSION'
     : S.tension < SWEET_LO ? 'TOO SLACK — IT ESCAPES!'
     : 'TOO HARD — THE LINE SNAPS!';
-  ctx.fillStyle = 'rgba(16,34,28,0.94)'; panel(220, 420, 600, 112, 16);
-  text('LINE TENSION', 244, 444, 19, '#ffffff');
-  text(status, 796, 444, 17, perfect ? '#ffd166' : inSweet ? '#57cc7a' : '#ff8a7a', 'right', 800);
-  // green -> yellow -> red gradient bar; the middle sweet spot is outlined
-  const grad = ctx.createLinearGradient(244, 0, 244 + 552, 0);
-  grad.addColorStop(0, '#e5484d'); grad.addColorStop(SWEET_LO, '#f2c14e');
-  grad.addColorStop(0.5, '#57cc7a'); grad.addColorStop(SWEET_HI, '#f2c14e');
-  grad.addColorStop(1, '#e5484d');
-  ctx.fillStyle = grad; panel(244, 462, 552, 26, 7);
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.roundRect(244 + SWEET_LO * 552, 460, (SWEET_HI - SWEET_LO) * 552, 30, 8); ctx.stroke();
+  // Bottom-centre gauge, symmetric zones: red 15 / yellow 20 / green 30 /
+  // yellow 20 / red 15. The green middle is the sweet spot; a white needle
+  // shows tension, dead centre grades PERFECT, off-centre GREAT.
+  const gx = 250, gw = 780, gy = 536;
+  ctx.fillStyle = 'rgba(16,34,28,0.94)'; panel(gx, gy, gw, 116, 16);
+  text('LINE TENSION', gx + 24, gy + 24, 21, '#ffffff');
+  text(status, gx + gw - 24, gy + 24, 20, perfect ? '#ffd166' : inSweet ? '#57cc7a' : '#ff8a7a', 'right', 800);
+  const bx = gx + 24, bw = gw - 48, by = gy + 44, bh = 30;
   const zones = [
-    [null, 0, SWEET_LO, 'TOO SLACK'],
-    [null, SWEET_LO, SWEET_HI, 'SWEET SPOT'],
-    [null, SWEET_HI, 1, 'TOO HARD'],
+    [0, 0.15, '#e5484d', 'SNAP'],
+    [0.15, SWEET_LO, '#f2c14e', 'SLACK'],
+    [SWEET_LO, SWEET_HI, '#57cc7a', 'OPTIMAL'],
+    [SWEET_HI, 0.85, '#f2c14e', 'STRAIN'],
+    [0.85, 1, '#e5484d', 'SNAP'],
   ];
-  for (const [color, a, b, label] of zones) {
-    if (label === 'SWEET SPOT') {
-      // split around the centred needle so neither word is hidden behind it
-      text('SWEET', 244 + 0.5 * 552 - 12, 476, 15, '#10221c', 'right', 800);
-      text('SPOT', 244 + 0.5 * 552 + 12, 476, 15, '#10221c', 'left', 800);
+  for (const [a, b, color, label] of zones) {
+    ctx.fillStyle = color;
+    ctx.fillRect(bx + a * bw + 1, by, (b - a) * bw - 2, bh);
+    if (label === 'OPTIMAL') {
+      text('OPTIMAL', bx + 0.5 * bw - 14, by + bh / 2 + 1, 16, '#10221c', 'right', 800);
+      text('TENSION', bx + 0.5 * bw + 14, by + bh / 2 + 1, 16, '#10221c', 'left', 800);
     } else {
-      text(label, 244 + (a + b) / 2 * 552, 476, 15, '#10221c', 'center', 800);
+      text(label, bx + (a + b) / 2 * bw, by + bh / 2 + 1, 15, '#10221c', 'center', 800);
     }
   }
-  // gold band marking the PERFECT dead-centre window inside the sweet spot
+  // gold band marking the PERFECT dead-centre window inside the green
   ctx.fillStyle = '#ffd166';
-  ctx.fillRect(244 + (0.5 - PERFECT_BAND) * 552, 462, PERFECT_BAND * 2 * 552, 6);
-  // needle, centred in the sweet spot when the fight is being won
-  const px = 244 + Math.min(1, S.tension) * 552;
-  ctx.fillStyle = '#10221c'; ctx.fillRect(px - 5, 456, 10, 38);
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 3, 458, 6, 34);
+  ctx.fillRect(bx + (0.5 - PERFECT_BAND) * bw, by, PERFECT_BAND * 2 * bw, 6);
+  // white needle with a dark outline, triangle marker above the bar
+  const px = bx + Math.min(1, Math.max(0, S.tension)) * bw;
+  ctx.fillStyle = '#10221c'; ctx.fillRect(px - 4, by - 6, 8, bh + 12);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 2, by - 6, 4, bh + 12);
   ctx.beginPath();
-  ctx.moveTo(px, 492); ctx.lineTo(px - 9, 504); ctx.lineTo(px + 9, 504); ctx.closePath();
+  ctx.moveTo(px, by - 8); ctx.lineTo(px - 9, by - 20); ctx.lineTo(px + 9, by - 20); ctx.closePath();
   ctx.fillStyle = perfect ? '#ffd166' : inSweet ? '#57cc7a' : '#ff8a7a'; ctx.fill();
-  text('Fish stamina', 244, 518, 16, '#bfe3cf');
-  ctx.fillStyle = '#274b3a'; panel(372, 509, 300, 16, 8);
-  ctx.fillStyle = '#57cc7a'; panel(372, 509, 300 * Math.max(0, S.stamina), 16, 8);
-  text(Math.round(Math.max(0, S.stamina) * 100) + '%', 686, 518, 15, '#ffffff');
+  text('Fish stamina', bx, gy + 96, 17, '#bfe3cf');
+  ctx.fillStyle = '#274b3a'; panel(bx + 132, gy + 88, 320, 16, 8);
+  ctx.fillStyle = '#57cc7a'; panel(bx + 132, gy + 88, 320 * Math.max(0, S.stamina), 16, 8);
+  text(Math.round(Math.max(0, S.stamina) * 100) + '%', bx + 464, gy + 96, 16, '#ffffff');
+  text('slack escapes · hard snaps', gx + gw - 24, gy + 96, 14, '#bfe3cf', 'right', 600);
 }
 function drawCoinRain(t) {
-  // gold coins showering down on a catch; positions are a fixed pattern
-  // offset by time so screenshot mode (fixed t) renders identically
-  for (let i = 0; i < 26; i++) {
-    const x = 90 + ((i * 173) % 1100);
-    const y = ((i * 97 + t * 190) % 760) - 30;
-    const r = 14 + (i % 3) * 5, squash = Math.abs(Math.sin(t * 4 + i));
+  // A short shower of coins around the catch card only — a reward cue,
+  // not a coin machine. Fixed pattern offset by time: screenshot mode
+  // (fixed t) renders identically.
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = 640 + side * (372 + (i % 3) * 34);
+    const y = 140 + ((i * 83 + t * 150) % 440);
+    const r = 13 + (i % 3) * 4, squash = Math.abs(Math.sin(t * 4 + i));
     ctx.fillStyle = '#f2c14e';
     ctx.beginPath(); ctx.ellipse(x, y, r * (0.35 + squash * 0.65), r, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = '#b97e14'; ctx.lineWidth = 2; ctx.stroke();
-    text('$', x, y + 1, r, '#8a5d0a', 'center', 800);
+    ctx.beginPath(); ctx.ellipse(x, y, r * 0.45 * (0.35 + squash * 0.65), r * 0.45, 0, 0, 7); ctx.stroke();
   }
 }
 function drawCatchCard(t) {
   if (S.mode !== 'caught' || !S.lastCatch) return;
-  const { sp, kg, value, isNew } = S.lastCatch;
+  const { sp, kg, isNew } = S.lastCatch;
+  const quote = S.lastCatch.quote || sellQuote(sp, kg, S.day, S.gear.fashion);
   ctx.fillStyle = 'rgba(10,26,20,0.55)'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#17352a'; panel(330, 150, 620, 400, 22);
+  ctx.fillStyle = '#17352a'; panel(290, 118, 700, 464, 22);
   ctx.strokeStyle = RARITY[sp.rarity].color; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.roundRect(330, 150, 620, 400, 22); ctx.stroke();
-  text(isNew ? 'NEW SPECIES!' : 'CAUGHT!', 640, 196, 38, '#ffd166', 'center', 800);
-  drawFish(ctx, sp, 640, 322, 430, false);
-  text(sp.name, 640, 442, 36, '#ffffff', 'center', 800);
-  text(sp.latin, 640, 476, 18, '#bfe3cf', 'center', 600);
-  text(kg.toFixed(2) + ' kg', 430, 518, 26, '#ffffff', 'center');
+  ctx.beginPath(); ctx.roundRect(290, 118, 700, 464, 22); ctx.stroke();
+  text(isNew ? 'NEW SPECIES!' : 'CAUGHT!', 640, 162, 44, '#ffd166', 'center', 800);
+  // the fish close up, still in its water: surface band, splash rings
+  // and droplets tie it to the marsh instead of floating like a sticker
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(318, 194, 644, 208, 16); ctx.clip();
+  const water = ctx.createLinearGradient(0, 194, 0, 402);
+  water.addColorStop(0, '#2e6f63'); water.addColorStop(1, '#173f38');
+  ctx.fillStyle = water; ctx.fillRect(318, 194, 644, 208);
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.ellipse(640, 356 + i * 4, 190 + i * 52, 13 + i * 5, 0, 0, 7); ctx.stroke();
+  }
+  drawFish(ctx, sp, 640, 304, 560, false);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  for (let i = 0; i < 12; i++) {
+    const sx = 640 - 210 + ((i * 41) % 420);
+    const sy = 252 - ((i * 23) % 36);
+    ctx.beginPath(); ctx.arc(sx, sy, 3 + (i % 3), 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  text(sp.name, 640, 442, 40, '#ffffff', 'center', 800);
+  text(sp.latin + ' · ' + SPOTS.find(s => s.id === sp.spot).name, 640, 466, 17, '#bfe3cf', 'center', 600);
+  text(kg.toFixed(2) + ' kg', 428, 504, 26, '#ffffff', 'center');
   ctx.fillStyle = RARITY[sp.rarity].color;
-  panel(552, 500, 176, 36, 18);
-  text(sp.rarity.toUpperCase(), 640, 519, 17, '#10221c', 'center', 800);
-  text('+' + value + ' coins', 850, 518, 26, '#ffd166', 'center', 800);
+  panel(552, 486, 176, 36, 18);
+  text(sp.rarity.toUpperCase(), 640, 505, 17, '#10221c', 'center', 800);
+  text('+' + quote.total + ' coins', 852, 504, 26, '#ffd166', 'center', 800);
+  const bonusBits = [];
+  if (quote.trophyPct) bonusBits.push('trophy +' + quote.trophyPct + '%');
+  if (quote.outfitPct) bonusBits.push('outfit +' + quote.outfitPct + '%');
+  text('Sell value ' + quote.base + ' coins' + (bonusBits.length ? ' · ' + bonusBits.join(' · ') : ''),
+    640, 542, 17, '#bfe3cf', 'center', 600);
 }
+const JOURNAL_HINTS = {
+  gourami: 'loves Shrimp Paste at dawn', tilapia: 'easy on Worms, all day',
+  catfish: 'bottom feeder, night bite', snakehead: 'ambushes near the reeds',
+  giantsnake: 'surges hard — pulse the reel', pangasius: 'runs deep, steady pull',
+  climbing: 'tiny but stubborn', barb: 'surface schools, quick dip',
+  featherback: 'long cast, Golden Dough', arowana: 'dawn only, Live Minnow',
+  kissing: 'shy — wait for the second dip', glasscat: 'secret: still water, no splash',
+};
 function drawPanels() {
   if (!S.panel) return;
   const found = SPECIES.filter(sp => S.log[sp.id].count > 0).length;
-  const totalFish = SPECIES.reduce((a, sp) => a + S.log[sp.id].count, 0);
-  const totalCoins = 4429;
+  // Discovery Journal: rarity, habitat, hint and record for every species,
+  // silhouette until found; sell value in coins with the outfit bonus.
   ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(120, 130, 520, 470, 18);
-  text('FISH MARKET · DAY ' + S.day, 146, 164, 25, '#ffd166');
-  text(found + '/' + SPECIES.length + ' found · prices in coins', 614, 164, 15, '#bfe3cf', 'right', 600);
+  text('DISCOVERY JOURNAL', 146, 164, 25, '#ffd166');
+  text(found + '/' + SPECIES.length + ' discovered', 614, 164, 15, '#bfe3cf', 'right', 600);
   SPECIES.forEach((sp, i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const x = 146 + col * 258, y = 196 + row * 64;
     const entry = S.log[sp.id];
+    const spotName = SPOTS.find(s => s.id === sp.spot).name;
     ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(x, y, 246, 56, 10);
     ctx.strokeStyle = RARITY[sp.rarity].color; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(x, y, 246, 56, 10); ctx.stroke();
-    const mrow = marketRow(sp, S.day);
-    const move = (mrow.up ? '▲ +' : '▼ ') + mrow.pct + '%';
-    const moveColor = mrow.up ? '#57cc7a' : '#ff8a7a';
     if (entry.count > 0) {
       drawFish(ctx, sp, x + 42, y + 28, 74, false);
-      text(sp.name, x + 88, y + 17, 14, '#ffffff');
-      text(mrow.before + 'c → ' + mrow.after + 'c', x + 88, y + 40, 14, '#ffd166', 'left', 800);
-      text('x' + entry.count, x + 238, y + 17, 13, '#bfe3cf', 'right', 700);
-      text(move, x + 238, y + 40, 13, moveColor, 'right', 800);
+      text(sp.name, x + 88, y + 14, 15, '#ffffff');
+      text(sp.rarity.toUpperCase() + ' · ' + spotName, x + 88, y + 31, 11, RARITY[sp.rarity].color, 'left', 800);
+      text('record ' + entry.best.toFixed(2) + ' kg · x' + entry.count, x + 88, y + 47, 12, '#bfe3cf', 'left', 600);
+      text('sell ' + marketPrice(sp, S.day) + 'c', x + 238, y + 47, 13, '#ffd166', 'right', 800);
     } else {
-      text('???', x + 42, y + 28, 22, '#7d9b8a', 'center', 800);
-      text(sp.rarity.toUpperCase() + ' · ' + SPOTS.find(s => s.id === sp.spot).name, x + 88, y + 17, 12, RARITY[sp.rarity].color, 'left', 800);
-      text(mrow.before + 'c → ' + mrow.after + 'c', x + 88, y + 40, 14, '#ffd166', 'left', 800);
-      text(move, x + 238, y + 40, 13, moveColor, 'right', 800);
+      drawFish(ctx, sp, x + 42, y + 28, 74, false, 0.16); // silhouette
+      text('???', x + 42, y + 28, 20, '#7d9b8a', 'center', 800);
+      text(sp.rarity.toUpperCase() + ' · ' + spotName, x + 88, y + 14, 12, RARITY[sp.rarity].color, 'left', 800);
+      text(JOURNAL_HINTS[sp.id], x + 88, y + 32, 11.5, '#bfe3cf', 'left', 600);
+      text('sell ' + marketPrice(sp, S.day) + 'c', x + 88, y + 48, 12, '#ffd166', 'left', 800);
     }
   });
+  text('Sell value in coins · outfit bonus +' + Math.min(15, S.gear.fashion * 5) + '% on every catch',
+    380, 592, 13.5, '#bfe3cf', 'center', 600);
   ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(668, 130, 492, 470, 18);
   text('JETTY SHOP', 694, 164, 25, '#ffd166');
   text(S.coins + ' coins', 1134, 164, 19, '#ffffff', 'right');
@@ -435,8 +473,8 @@ function draw(now) {
   drawAngler(ctx, H, rodTip, S.mode === 'fight' ? 0.06 : 0, S.gear.fashion);
   // ambient fish shadows in the water
   if (S.mode !== 'fight') {
-    drawFish(ctx, SPECIES[3], 880 + Math.sin(t * 0.7) * 26, 520, 300, false, 0.32);
-    drawFish(ctx, SPECIES[5], 620 - Math.sin(t * 0.5) * 20, 590, 210, true, 0.25);
+    drawFish(ctx, SPECIES[3], 880 + Math.sin(t * 0.7) * 26, 530, 380, false, 0.45);
+    drawFish(ctx, SPECIES[5], 600 - Math.sin(t * 0.5) * 20, 600, 260, true, 0.32);
   }
   // line + bobber / fish
   const target = S.fish && (S.mode === 'fight')
@@ -455,13 +493,15 @@ function draw(now) {
     ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(S.bobber.x, S.bobber.y + 8, 34 + Math.sin(t * 3) * 6, 6, 0, 0, 7); ctx.stroke();
     ctx.fillStyle = '#e5484d';
-    ctx.beginPath(); ctx.arc(S.bobber.x, by, 11, 3.14, 0); ctx.fill();
+    ctx.beginPath(); ctx.arc(S.bobber.x, by, 16, 3.14, 0); ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(S.bobber.x, by, 11, 0, 3.14); ctx.fill();
-    ctx.fillStyle = '#ffd166'; ctx.fillRect(S.bobber.x - 2, by - 24, 4, 14);
+    ctx.beginPath(); ctx.arc(S.bobber.x, by, 16, 0, 3.14); ctx.fill();
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(S.bobber.x - 3, by - 34, 6, 20);
+    ctx.fillStyle = 'rgba(16,34,28,0.88)'; panel(S.bobber.x - 110, by - 86, 220, 38, 19);
+    text(SPOTS[S.spot].name.toUpperCase(), S.bobber.x, by - 66, 19, '#ffd166', 'center', 800);
   }
   if (S.fish && S.mode === 'fight') {
-    const len = 240 + S.fish.kg * 26;
+    const len = 310 + S.fish.kg * 34;
     // splash rings around the fighting fish, body breaking the surface
     ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3;
     for (let i = 0; i < 3; i++) {
@@ -474,7 +514,8 @@ function draw(now) {
       const sy = S.fish.y - 18 - ((i * 29) % 42);
       ctx.beginPath(); ctx.arc(sx, sy, 3 + (i % 3), 0, 7); ctx.fill();
     }
-    text(S.fish.sp.name + ' · ' + S.fish.kg.toFixed(2) + ' kg', S.fish.x, S.fish.y - 92, 24, '#ffffff', 'center', 800);
+    ctx.fillStyle = 'rgba(16,34,28,0.88)'; panel(S.fish.x - 190, S.fish.y - 132, 380, 44, 22);
+    text(S.fish.sp.name + ' · ' + S.fish.kg.toFixed(2) + ' kg', S.fish.x, S.fish.y - 109, 27, '#ffffff', 'center', 800);
   }
   drawHud();
   drawPower();
@@ -488,7 +529,7 @@ function draw(now) {
 if (shot === '1') {
   // COVER: the fight itself — big fish on the line, needle dead centre.
   S.mode = 'fight'; S.minutes = 429; S.weather = 'clear';
-  S.fish = { sp: SPECIES[4], kg: 4.82, x: 980, y: 478, vx: 0 };
+  S.fish = { sp: SPECIES[4], kg: 4.82, x: 945, y: 462, vx: 0 };
   S.tension = 0.5; S.stamina = 0.46; S.surge = 0;
   S.message = 'Keep tension in the middle — slack escapes, hard snaps';
 }
@@ -505,7 +546,7 @@ if (shot === '3') {
 if (shot === '4') {
   S.panel = 'shop'; S.day = 4; S.minutes = 491; S.caughtToday = 9;
   S.kgToday = 11.3; S.coinsToday = 1246; S.questTarget = 12; S.weather = 'rain';
-  S.message = 'Sell high: market prices move every day';
+  S.message = 'Journal + shop: sell value plus outfit bonus';
 }
 
 let last = performance.now();

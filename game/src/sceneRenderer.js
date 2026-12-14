@@ -138,7 +138,7 @@ export function drawAngler(ctx, H, rodTip, lean, fashionTier) {
   // Modern angler: cap, sunglasses, hooded fishing jacket, cargo pants,
   // sneakers — braced stance, both hands gripping a bent rod.
   const deckY = H * 0.68 - 14;
-  const x = 152, y = deckY, S = 1.42; // hero scale: reads at thumbnail size
+  const x = 166, y = deckY, S = 1.56; // hero scale: reads at thumbnail size
   const fight = Math.abs(lean || 0) > 0.01;
   const back = fight ? -13 : -4; // torso leans away from the fish when pulling
   ctx.save(); ctx.translate(x, y); ctx.scale(S, S);

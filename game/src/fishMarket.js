@@ -1,7 +1,8 @@
-// Marshlight fish market: every species has a daily coin price that moves
-// up or down. Prices are deterministic per day (seeded hash), so the same
-// day always shows the same BEFORE -> AFTER board, and a catch sold today
-// earns today's price. Coins only — never real money.
+// Marshlight fish market: each species has a daily sell value in coins,
+// set by a seeded hash so the same day always quotes the same price.
+// A catch earns that sell value plus clear bonuses: a trophy-size fish
+// and the angler's outfit each add a stated percentage. No crossed-out
+// prices, no real money — the quote shows exactly why it pays what it pays.
 import { SPECIES } from './speciesCatalog.js';
 
 function hash(str) {
@@ -15,29 +16,26 @@ function hash(str) {
   return (h >>> 0) / 4294967295;
 }
 
-// Daily multiplier 0.55x .. 1.95x of the species base price.
-export function marketMultiplier(species, day) {
-  return 0.55 + hash(species.id + '@' + day) * 1.4;
-}
+// Daily sell value per species: 0.55x .. 1.95x of its base coin price.
 export function marketPrice(species, day) {
-  return Math.max(5, Math.round(species.base * marketMultiplier(species, day)));
+  return Math.max(5, Math.round(species.base * (0.55 + hash(species.id + '@' + day) * 1.4)));
 }
-// Board row: yesterday's price -> today's price, with signed percent move.
-export function marketRow(species, day) {
-  const before = marketPrice(species, day - 1);
-  const after = marketPrice(species, day);
-  const pct = Math.round((after - before) / before * 100);
-  return { species, before, after, pct, up: after >= before };
-}
-export function marketBoard(day) {
-  return SPECIES.map(sp => marketRow(sp, day));
-}
-// The day's biggest mover, for the HUD ticker.
-export function hottestMover(day) {
-  return marketBoard(day).reduce((a, b) => Math.abs(b.pct) > Math.abs(a.pct) ? b : a);
-}
-// What a caught fish sells for at today's market price.
-export function saleValue(species, kg, day) {
+
+// Full quote for one catch: base sell value scaled by weight, plus a
+// trophy bonus for a near-record fish and an outfit bonus from fashion.
+export function sellQuote(species, kg, day, fashionTier) {
   const weightFactor = 0.55 + kg / species.maxKg * 1.5;
-  return Math.round(marketPrice(species, day) * weightFactor);
+  const base = Math.round(marketPrice(species, day) * weightFactor);
+  const trophyPct = kg >= species.maxKg * 0.75 ? 25 : kg >= species.maxKg * 0.55 ? 10 : 0;
+  const outfitPct = Math.min(15, (fashionTier || 0) * 5);
+  const bonusPct = trophyPct + outfitPct;
+  const bonus = Math.round(base * bonusPct / 100);
+  return { base, trophyPct, outfitPct, bonusPct, bonus, total: base + bonus };
+}
+
+// Today's most valuable species, for the HUD ticker.
+export function topSeller(day) {
+  return SPECIES
+    .map(sp => ({ species: sp, price: marketPrice(sp, day) }))
+    .reduce((a, b) => b.price > a.price ? b : a);
 }
