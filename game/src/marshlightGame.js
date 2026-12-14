@@ -211,6 +211,10 @@ function update(dt, now) {
 
 function panel(x, y, w, h, r) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r || 14); ctx.fill();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.roundRect(x + 0.7, y + 0.7, w - 1.4, h - 1.4, r || 14); ctx.stroke();
+  ctx.restore();
 }
 function text(str, x, y, size, color, align, weight) {
   ctx.font = (weight || 700) + ' ' + size + 'px system-ui, sans-serif';

@@ -2,7 +2,7 @@
 export function drawScene(ctx, W, H, t, weather) {
   const horizon = H * 0.56;
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0, '#f7c873'); sky.addColorStop(0.55, '#f9dfa8'); sky.addColorStop(1, '#fdf3d0');
+  sky.addColorStop(0, '#7fc7bd'); sky.addColorStop(0.38, '#f2c078'); sky.addColorStop(0.72, '#f9dfa8'); sky.addColorStop(1, '#fff3cf');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizon);
   // sun with halo
   const sunX = W * 0.52, sunY = horizon - 120;
@@ -11,6 +11,17 @@ export function drawScene(ctx, W, H, t, weather) {
   ctx.fillStyle = halo; ctx.fillRect(sunX - 200, sunY - 200, 400, 400);
   ctx.fillStyle = '#fff7dd';
   ctx.beginPath(); ctx.arc(sunX, sunY, 44, 0, 7); ctx.fill();
+  // god rays fanning from the sun
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++) {
+    const a = -0.5 + i * 0.17;
+    ctx.fillStyle = 'rgba(255,224,150,' + (0.05 + (i % 3) * 0.02) + ')';
+    ctx.beginPath(); ctx.moveTo(sunX, sunY);
+    ctx.lineTo(sunX + Math.sin(a) * 760, sunY + Math.cos(a) * 760);
+    ctx.lineTo(sunX + Math.sin(a + 0.07) * 760, sunY + Math.cos(a + 0.07) * 760);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
   // clouds
   ctx.fillStyle = 'rgba(255,252,240,0.85)';
   for (const [cx, cy, s] of [[220, 120, 1], [980, 95, 1.3], [700, 70, 0.8], [1150, 160, 0.9]]) {
@@ -38,9 +49,17 @@ export function drawScene(ctx, W, H, t, weather) {
     ctx.moveTo(x, horizon); ctx.lineTo(x + 16, horizon - th); ctx.lineTo(x + 32, horizon);
     ctx.closePath(); ctx.fill();
   }
+  // dawn mist drifting over the far shore
+  for (const [my, mh, ma] of [[horizon - 34, 26, 0.32], [horizon - 12, 18, 0.42]]) {
+    const mist = ctx.createLinearGradient(0, my, 0, my + mh);
+    mist.addColorStop(0, 'rgba(255,250,230,0)');
+    mist.addColorStop(0.5, 'rgba(255,250,230,' + ma + ')');
+    mist.addColorStop(1, 'rgba(255,250,230,0)');
+    ctx.fillStyle = mist; ctx.fillRect(0, my, W, mh);
+  }
   // water
   const water = ctx.createLinearGradient(0, horizon, 0, H);
-  water.addColorStop(0, '#7fb08a'); water.addColorStop(0.25, '#4d8266'); water.addColorStop(1, '#1e4a3a');
+  water.addColorStop(0, '#8fc7a8'); water.addColorStop(0.22, '#3f8a72'); water.addColorStop(0.62, '#1d5c4c'); water.addColorStop(1, '#0c352e');
   ctx.fillStyle = water; ctx.fillRect(0, horizon, W, H - horizon);
   // sun glitter path
   ctx.fillStyle = 'rgba(255,240,180,0.5)';
@@ -66,6 +85,17 @@ export function drawScene(ctx, W, H, t, weather) {
   }
   drawJetty(ctx, H);
   drawReeds(ctx, W, H, t);
+  // floating pollen motes catching the light
+  ctx.fillStyle = 'rgba(255,238,180,0.75)';
+  for (let i = 0; i < 34; i++) {
+    const px = (i * 149 + Math.sin(t * 0.6 + i) * 22 + W) % W;
+    const py = 130 + ((i * 83) % 430) + Math.cos(t * 0.8 + i * 1.7) * 8;
+    ctx.beginPath(); ctx.arc(px, py, 1.6 + (i % 3), 0, 7); ctx.fill();
+  }
+  // cinematic vignette
+  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
+  vig.addColorStop(0, 'rgba(6,24,20,0)'); vig.addColorStop(1, 'rgba(6,24,20,0.34)');
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
   if (weather === 'rain') {
     ctx.strokeStyle = 'rgba(220,240,255,0.55)'; ctx.lineWidth = 2;
     for (let i = 0; i < 70; i++) {
@@ -93,6 +123,11 @@ function drawJetty(ctx, H) {
   for (let x = 4; x < 326; x += 42) ctx.fillRect(x, deckY - 14, 36, 16);
   ctx.strokeStyle = 'rgba(60,38,20,0.6)'; ctx.lineWidth = 2;
   ctx.strokeRect(0, deckY - 14, 330, 16);
+  ctx.strokeStyle = 'rgba(90,55,25,0.55)'; ctx.lineWidth = 1.6;
+  for (let x = 8; x < 326; x += 42) {
+    ctx.beginPath(); ctx.moveTo(x, deckY - 8); ctx.quadraticCurveTo(x + 16, deckY - 11, x + 32, deckY - 7); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,220,160,0.35)'; ctx.fillRect(0, deckY - 14, 330, 3); // sunlit deck edge
   // bucket + tackle box
   ctx.fillStyle = '#c94f38'; ctx.fillRect(238, deckY - 52, 44, 38);
   ctx.fillStyle = '#e8e2d2'; ctx.fillRect(238, deckY - 52, 44, 9);
@@ -103,10 +138,10 @@ export function drawAngler(ctx, H, rodTip, lean) {
   // Modern angler: cap, sunglasses, hooded fishing jacket, cargo pants,
   // sneakers — braced stance, both hands gripping a bent rod.
   const deckY = H * 0.68 - 14;
-  const x = 148, y = deckY;
+  const x = 152, y = deckY, S = 1.3;
   const fight = Math.abs(lean || 0) > 0.01;
   const back = fight ? -13 : -4; // torso leans away from the fish when pulling
-  ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.translate(x, y); ctx.scale(S, S);
   // soft shadow on the deck
   ctx.fillStyle = 'rgba(20,35,25,0.35)';
   ctx.beginPath(); ctx.ellipse(4, 3, 62, 9, 0, 0, 7); ctx.fill();
@@ -153,6 +188,15 @@ export function drawAngler(ctx, H, rodTip, lean) {
   ctx.quadraticCurveTo(shoX + 34, -112, hipX + 27, hipY + 4);   // chest
   ctx.quadraticCurveTo(hipX, hipY + 12, hipX - 26, hipY + 4);
   ctx.closePath(); ctx.fill();
+  // sun rim-light down the back + cloth folds
+  ctx.strokeStyle = 'rgba(255,214,140,0.9)'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(shoX - 24, shoY + 8);
+  ctx.quadraticCurveTo(shoX - 33, -118, hipX - 25, hipY); ctx.stroke();
+  ctx.strokeStyle = 'rgba(140,45,10,0.45)'; ctx.lineWidth = 2.4;
+  for (const fx of [-14, -2]) {
+    ctx.beginPath(); ctx.moveTo(shoX + fx, shoY + 22);
+    ctx.quadraticCurveTo(shoX + fx - 4, -116, hipX + fx, hipY - 6); ctx.stroke();
+  }
   // teal chest panel + zipper + hem band
   ctx.fillStyle = '#0f766e';
   ctx.beginPath();
@@ -263,13 +307,13 @@ export function drawAngler(ctx, H, rodTip, lean) {
   };
   arm({ x: shoX - 6, y: shoY + 16 }, { x: 26, y: -104 }, gripBack, '#d9531a');
   arm({ x: shoX + 18, y: shoY + 14 }, { x: 52, y: -128 }, gripFront, '#f06a24');
-  ctx.restore();
   // ---- rod: cork handle, reel, blank bent hard toward the tip ----
-  const handleA = { x: x + 44, y: y - 98 }, handleB = { x: x + 92, y: y - 122 };
+  const tip = { x: (rodTip.x - x) / S, y: (rodTip.y - y) / S };
+  const handleA = { x: 44, y: -98 }, handleB = { x: 92, y: -122 };
   const bend = fight ? 1 : 0.55;
   const ctrl = {
-    x: handleB.x + (rodTip.x - handleB.x) * 0.42,
-    y: Math.min(handleB.y, rodTip.y) - 118 * bend,
+    x: handleB.x + (tip.x - handleB.x) * 0.42,
+    y: Math.min(handleB.y, tip.y) - 118 * bend,
   };
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 11; // cork grip
@@ -282,8 +326,8 @@ export function drawAngler(ctx, H, rodTip, lean) {
   }
   // blank, tapering: draw in segments along the quadratic curve
   const q = t => ({
-    x: (1 - t) * (1 - t) * handleB.x + 2 * (1 - t) * t * ctrl.x + t * t * rodTip.x,
-    y: (1 - t) * (1 - t) * handleB.y + 2 * (1 - t) * t * ctrl.y + t * t * rodTip.y,
+    x: (1 - t) * (1 - t) * handleB.x + 2 * (1 - t) * t * ctrl.x + t * t * tip.x,
+    y: (1 - t) * (1 - t) * handleB.y + 2 * (1 - t) * t * ctrl.y + t * t * tip.y,
   });
   for (let i = 0; i < 14; i++) {
     const a = q(i / 14), b = q((i + 1) / 14);
@@ -298,7 +342,7 @@ export function drawAngler(ctx, H, rodTip, lean) {
     ctx.beginPath(); ctx.arc(p.x, p.y + 6, 5 - t * 2, 0, 7); ctx.stroke();
   }
   // spinning reel under the grip: body, spool, handle knob
-  const rx = x + 70, ry = y - 96;
+  const rx = 70, ry = -96;
   ctx.strokeStyle = '#243b46'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.moveTo(rx - 4, ry - 14); ctx.lineTo(rx, ry); ctx.stroke();
   ctx.fillStyle = '#334155';
@@ -311,6 +355,7 @@ export function drawAngler(ctx, H, rodTip, lean) {
   ctx.beginPath(); ctx.moveTo(rx - 8, ry + 14); ctx.lineTo(rx - 20, ry + 24); ctx.stroke();
   ctx.fillStyle = '#ffd166';
   ctx.beginPath(); ctx.arc(rx - 22, ry + 26, 6, 0, 7); ctx.fill();
+  ctx.restore();
 }
 function drawReeds(ctx, W, H, t) {
   ctx.lineCap = 'round';

@@ -5,6 +5,9 @@ export function drawFish(ctx, sp, x, y, len, flip, alpha) {
   ctx.scale(flip ? -1 : 1, 1);
   ctx.globalAlpha = alpha == null ? 1 : alpha;
   const h = len * (sp.shape === 'deep' ? 0.52 : sp.shape === 'feather' ? 0.4 : sp.shape === 'catfish' ? 0.3 : 0.34);
+  // soft shadow in the water beneath the fish
+  ctx.fillStyle = 'rgba(6,30,24,0.30)';
+  ctx.beginPath(); ctx.ellipse(0, h * 0.52, len * 0.46, h * 0.20, 0, 0, 7); ctx.fill();
   // tail
   ctx.fillStyle = sp.fin;
   ctx.beginPath();
@@ -15,7 +18,7 @@ export function drawFish(ctx, sp, x, y, len, flip, alpha) {
   ctx.closePath(); ctx.fill();
   // body
   const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-  g.addColorStop(0, sp.body); g.addColorStop(0.62, sp.body); g.addColorStop(1, sp.belly);
+  g.addColorStop(0, sp.belly); g.addColorStop(0.18, sp.body); g.addColorStop(0.68, sp.body); g.addColorStop(1, sp.belly);
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.moveTo(-len * 0.46, 0);
@@ -55,6 +58,16 @@ export function drawFish(ctx, sp, x, y, len, flip, alpha) {
       ctx.arc(-len * 0.3 + i * len * 0.11, 0, h * 0.3, -1.1, 1.1); ctx.stroke();
     }
   }
+  // overlapping scale arcs
+  ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = Math.max(1.4, len * 0.005);
+  const sr = len * 0.045;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 9; col++) {
+      const sx = -len * 0.38 + col * len * 0.095 + (row % 2) * sr;
+      const sy = -h * 0.34 + row * h * 0.22;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0.15, Math.PI - 0.15); ctx.stroke();
+    }
+  }
   // scale sheen
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
   ctx.beginPath(); ctx.ellipse(len * 0.05, -h * 0.22, len * 0.34, h * 0.18, -0.08, 0, 7); ctx.fill();
@@ -73,6 +86,8 @@ export function drawFish(ctx, sp, x, y, len, flip, alpha) {
   ctx.beginPath(); ctx.arc(len * 0.4, -h * 0.14, len * 0.032, 0, 7); ctx.fill();
   ctx.fillStyle = '#14201a';
   ctx.beginPath(); ctx.arc(len * 0.41, -h * 0.14, len * 0.017, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(len * 0.405, -h * 0.17, len * 0.007, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(20,30,25,0.75)'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(len * 0.5, h * 0.06, len * 0.035, 2.6, 4.4); ctx.stroke();
   if (sp.shape === 'catfish') {
