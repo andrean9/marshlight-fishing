@@ -1,5 +1,6 @@
 // Marshlight: Wild Catch — cast, read the bobber, fight on tension, fill the logbook.
-import { SPECIES, SPOTS, RARITY, pickSpecies, rollWeight, catchValue } from './speciesCatalog.js';
+import { SPECIES, SPOTS, RARITY, pickSpecies, rollWeight } from './speciesCatalog.js';
+import { marketRow, hottestMover, saleValue } from './fishMarket.js';
 import { drawFish } from './fishRenderer.js';
 import { drawScene, drawAngler } from './sceneRenderer.js';
 
@@ -16,6 +17,8 @@ const GEAR = [
   { key: 'reel', name: 'Reel', tiers: ['Hand Reel', 'Spinning Reel', 'Baitcaster', 'Pro Reel'], prices: [0, 550, 1400, 3200] },
   { key: 'line', name: 'Line', tiers: ['Nylon 8 lb', 'Braided 20 lb', 'Fluoro 30 lb', 'Titanium 50 lb'], prices: [0, 350, 900, 2100] },
   { key: 'bait', name: 'Bait', tiers: ['Worms', 'Shrimp Paste', 'Golden Dough', 'Live Minnow'], prices: [0, 450, 1100, 2600] },
+  { key: 'fashion', name: 'Fashion', tiers: ['Classic Cap', 'Sunset Jacket', 'Neon Shades', 'Golden Angler Set'], prices: [0, 380, 950, 2400] },
+  { key: 'boat', name: 'Boat', tiers: ['Jetty', 'Wooden Boat', 'Marsh Skiff', 'Golden Speedboat'], prices: [0, 1200, 3000, 7500] },
 ];
 
 // The fight is won in the middle: below SWEET_LO the hook works loose and
@@ -30,7 +33,7 @@ const S = {
   fish: null, tension: 0, stamina: 1, surge: 0, holding: false,
   slackTime: 0, strain: 0,
   log: {}, message: 'Hold SPACE to charge your cast', weather: 'clear',
-  gear: { rod: 1, reel: 1, line: 0, bait: 1 }, lastCatch: null, sound: true,
+  gear: { rod: 1, reel: 1, line: 0, bait: 1, fashion: 1, boat: 1 }, lastCatch: null, sound: true,
 };
 for (const sp of SPECIES) S.log[sp.id] = { count: 0, best: 0 };
 Object.assign(S.log.gourami, { count: 6, best: 1.42 });
@@ -79,7 +82,7 @@ function hookFish() {
 }
 function landFish() {
   const { sp, kg } = S.fish;
-  const value = catchValue(sp, kg);
+  const value = saleValue(sp, kg, S.day); // sold at today's market price
   const isNew = S.log[sp.id].count === 0;
   S.log[sp.id].count++;
   S.log[sp.id].best = Math.max(S.log[sp.id].best, kg);
@@ -122,7 +125,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyL') { S.panel = S.panel === 'log' ? null : 'log'; }
   if (e.code === 'KeyB') { S.panel = S.panel === 'shop' ? null : 'shop'; }
   if (e.code === 'KeyM') S.sound = !S.sound;
-  if (S.panel === 'shop' && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) buy(e.code);
+  if (S.panel === 'shop' && ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7'].includes(e.code)) buy(e.code);
 });
 addEventListener('keyup', e => {
   keys[e.code] = false;
@@ -142,11 +145,11 @@ addEventListener('pointerup', () => {
   S.holding = false;
 });
 function buy(code) {
-  if (code === 'Digit5') {
+  if (code === 'Digit7') {
     if (S.coins >= 45) { S.coins -= 45; S.baitCount += 12; S.message = 'Bait pack +12'; beep(740, 0.1); }
     return;
   }
-  const g = GEAR[['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(code)];
+  const g = GEAR[['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6'].indexOf(code)];
   const tier = S.gear[g.key];
   if (tier >= 3) { S.message = g.name + ' is maxed'; return; }
   const price = g.prices[tier + 1];
@@ -253,6 +256,12 @@ function drawHud() {
   ctx.fillStyle = '#274b3a'; panel(318, 84, 148, 18, 9);
   ctx.fillStyle = '#f2c14e'; panel(318, 84, 148 * Math.min(1, S.caughtToday / S.questTarget), 18, 9);
   text(S.caughtToday + '/' + S.questTarget + ' fish', 392, 94, 13, '#17352a', 'center', 800);
+  // market ticker: today's biggest price mover, BEFORE -> AFTER in coins
+  const hot = hottestMover(S.day);
+  ctx.fillStyle = 'rgba(16,34,28,0.88)'; panel(492, 76, 560, 34, 10);
+  text('FISH MARKET', 508, 93, 15, '#ffd166');
+  text(hot.species.name + '  ' + hot.before + 'c → ' + hot.after + 'c', 640, 93, 16, '#ffffff');
+  text((hot.up ? '▲ +' : '▼ ') + hot.pct + '%', 1036, 93, 16, hot.up ? '#57cc7a' : '#ff8a7a', 'right', 800);
   // bottom buttons
   const btns = [['LOGBOOK [L]', 14], ['SHOP [B]', 196], ['SOUND [M]', 348]];
   for (const [label, bx] of btns) {
@@ -365,8 +374,8 @@ function drawPanels() {
   const totalFish = SPECIES.reduce((a, sp) => a + S.log[sp.id].count, 0);
   const totalCoins = 4429;
   ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(120, 130, 520, 470, 18);
-  text('FISH CATALOG  ' + found + '/' + SPECIES.length, 146, 164, 25, '#ffd166');
-  text(totalFish + ' fish · ' + totalCoins + ' coins', 614, 164, 15, '#bfe3cf', 'right', 600);
+  text('FISH MARKET · DAY ' + S.day, 146, 164, 25, '#ffd166');
+  text(found + '/' + SPECIES.length + ' found · prices in coins', 614, 164, 15, '#bfe3cf', 'right', 600);
   SPECIES.forEach((sp, i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const x = 146 + col * 258, y = 196 + row * 64;
@@ -374,51 +383,56 @@ function drawPanels() {
     ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(x, y, 246, 56, 10);
     ctx.strokeStyle = RARITY[sp.rarity].color; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(x, y, 246, 56, 10); ctx.stroke();
+    const mrow = marketRow(sp, S.day);
+    const move = (mrow.up ? '▲ +' : '▼ ') + mrow.pct + '%';
+    const moveColor = mrow.up ? '#57cc7a' : '#ff8a7a';
     if (entry.count > 0) {
-      drawFish(ctx, sp, x + 48, y + 28, 82, false);
-      text(sp.name, x + 100, y + 19, 16, '#ffffff');
-      text(sp.rarity.toUpperCase() + ' · ' + sp.base + 'c+', x + 100, y + 41, 13, RARITY[sp.rarity].color, 'left', 800);
-      text('x' + entry.count, x + 238, y + 41, 13, '#bfe3cf', 'right', 700);
+      drawFish(ctx, sp, x + 42, y + 28, 74, false);
+      text(sp.name, x + 88, y + 17, 14, '#ffffff');
+      text(mrow.before + 'c → ' + mrow.after + 'c', x + 88, y + 40, 14, '#ffd166', 'left', 800);
+      text('x' + entry.count, x + 238, y + 17, 13, '#bfe3cf', 'right', 700);
+      text(move, x + 238, y + 40, 13, moveColor, 'right', 800);
     } else {
-      text('???', x + 48, y + 28, 22, '#7d9b8a', 'center', 800);
-      text(sp.rarity.toUpperCase() + ' · ' + sp.base + 'c+', x + 100, y + 19, 13, RARITY[sp.rarity].color, 'left', 800);
-      text(SPOTS.find(s => s.id === sp.spot).name, x + 100, y + 41, 13, '#7d9b8a', 'left', 600);
+      text('???', x + 42, y + 28, 22, '#7d9b8a', 'center', 800);
+      text(sp.rarity.toUpperCase() + ' · ' + SPOTS.find(s => s.id === sp.spot).name, x + 88, y + 17, 12, RARITY[sp.rarity].color, 'left', 800);
+      text(mrow.before + 'c → ' + mrow.after + 'c', x + 88, y + 40, 14, '#ffd166', 'left', 800);
+      text(move, x + 238, y + 40, 13, moveColor, 'right', 800);
     }
   });
   ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(668, 130, 492, 470, 18);
   text('JETTY SHOP', 694, 164, 25, '#ffd166');
   text(S.coins + ' coins', 1134, 164, 19, '#ffffff', 'right');
   GEAR.forEach((g, i) => {
-    const y = 196 + i * 74, tier = S.gear[g.key];
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, y, 440, 64, 10);
+    const y = 188 + i * 56, tier = S.gear[g.key];
+    ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, y, 440, 48, 10);
     for (let d = 0; d < 4; d++) {
       ctx.fillStyle = d <= tier ? '#f2c14e' : '#3a5a4a';
-      ctx.beginPath(); ctx.arc(716 + d * 24, y + 20, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(716 + d * 24, y + 15, 6, 0, 7); ctx.fill();
     }
-    text(g.name + ': ' + g.tiers[tier], 716, y + 46, 18, '#ffffff');
+    text(g.name + ': ' + g.tiers[tier], 716, y + 36, 17, '#ffffff');
     if (tier < 3) {
-      text('Next: ' + g.tiers[tier + 1], 1134, y + 20, 14, '#bfe3cf', 'right', 600);
+      text('Next: ' + g.tiers[tier + 1], 1134, y + 15, 13, '#bfe3cf', 'right', 600);
       ctx.fillStyle = S.coins >= g.prices[tier + 1] ? '#f59e42' : '#5a6b62';
-      panel(1046, y + 32, 88, 26, 8);
-      text('[' + (i + 1) + '] ' + g.prices[tier + 1] + 'c', 1090, y + 46, 15, '#2a1a08', 'center', 800);
-    } else text('MAX', 1134, y + 32, 16, '#ffd166', 'right', 800);
+      panel(1046, y + 24, 88, 22, 8);
+      text('[' + (i + 1) + '] ' + g.prices[tier + 1] + 'c', 1090, y + 36, 14, '#2a1a08', 'center', 800);
+    } else text('MAX', 1134, y + 26, 15, '#ffd166', 'right', 800);
   });
-  const by = 196 + 4 * 74;
-  ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, by, 440, 52, 10);
+  const by = 188 + 6 * 56;
+  ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, by, 440, 44, 10);
   text('Bait pack x12 (you have ' + S.baitCount + ')', 716, by + 18, 17, '#ffffff');
   text('One bait per cast. No bait, no fishing.', 716, by + 40, 13, '#bfe3cf', 'left', 600);
   ctx.fillStyle = '#f59e42'; panel(1046, by + 12, 88, 28, 8);
-  text('[5] 45c', 1090, by + 27, 15, '#2a1a08', 'center', 800);
-  text('Today: ' + S.caughtToday + ' fish · ' + S.kgToday.toFixed(1) + ' kg · ' + S.coinsToday + ' coins', 914, 580, 16, '#bfe3cf', 'center', 600);
+  text('[7] 45c', 1090, by + 27, 15, '#2a1a08', 'center', 800);
+  text('Today: ' + S.caughtToday + ' fish · ' + S.kgToday.toFixed(1) + ' kg · ' + S.coinsToday + ' coins', 914, 592, 14, '#bfe3cf', 'center', 600);
 }
 
 function draw(now) {
   const t = shot ? 2.4 : now / 1000;
-  drawScene(ctx, W, H, t, S.weather);
+  drawScene(ctx, W, H, t, S.weather, S.gear.boat);
   const rodTip = { x: 430, y: 300 };
   if (S.mode === 'charging') rodTip.y = 300 - S.power * 60;
   if (S.mode === 'fight') { rodTip.x = 470; rodTip.y = 330 + S.tension * 40; }
-  drawAngler(ctx, H, rodTip, S.mode === 'fight' ? 0.06 : 0);
+  drawAngler(ctx, H, rodTip, S.mode === 'fight' ? 0.06 : 0, S.gear.fashion);
   // ambient fish shadows in the water
   if (S.mode !== 'fight') {
     drawFish(ctx, SPECIES[3], 880 + Math.sin(t * 0.7) * 26, 520, 300, false, 0.32);
@@ -472,15 +486,16 @@ function draw(now) {
 
 // deterministic screenshot states
 if (shot === '1') {
+  // COVER: the fight itself — big fish on the line, needle dead centre.
+  S.mode = 'fight'; S.minutes = 429; S.weather = 'clear';
+  S.fish = { sp: SPECIES[4], kg: 4.82, x: 980, y: 478, vx: 0 };
+  S.tension = 0.5; S.stamina = 0.46; S.surge = 0;
+  S.message = 'Keep tension in the middle — slack escapes, hard snaps';
+}
+if (shot === '2') {
   S.mode = 'waiting'; S.spot = 1;
   S.bobber = { x: 790, y: 470, splash: 0 };
   S.message = 'Wait for the bobber to dip...';
-}
-if (shot === '2') {
-  S.mode = 'fight'; S.minutes = 429; S.weather = 'clear';
-  S.fish = { sp: SPECIES[4], kg: 4.82, x: 1010, y: 478, vx: 0 };
-  S.tension = 0.5; S.stamina = 0.46; S.surge = 0;
-  S.message = 'Keep tension in the middle — slack escapes, hard snaps';
 }
 if (shot === '3') {
   S.mode = 'caught'; S.caughtToday = 8; S.coins = 1628; S.kgToday = 8.1; S.coinsToday = 674;
@@ -490,7 +505,7 @@ if (shot === '3') {
 if (shot === '4') {
   S.panel = 'shop'; S.day = 4; S.minutes = 491; S.caughtToday = 9;
   S.kgToday = 11.3; S.coinsToday = 1246; S.questTarget = 12; S.weather = 'rain';
-  S.message = 'Upgrade your gear, then cast again';
+  S.message = 'Sell high: market prices move every day';
 }
 
 let last = performance.now();

@@ -71,7 +71,21 @@ export function drawFish(ctx, sp, x, y, len, flip, alpha) {
   // scale sheen
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
   ctx.beginPath(); ctx.ellipse(len * 0.05, -h * 0.22, len * 0.34, h * 0.18, -0.08, 0, 7); ctx.fill();
+  // 3D volume: bright dorsal rim, dark belly ambient occlusion
+  const vol = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  vol.addColorStop(0, 'rgba(255,255,255,0.34)');
+  vol.addColorStop(0.35, 'rgba(255,255,255,0)');
+  vol.addColorStop(0.78, 'rgba(0,0,0,0)');
+  vol.addColorStop(1, 'rgba(0,20,16,0.42)');
+  ctx.fillStyle = vol;
+  ctx.fillRect(-len * 0.62, -h * 0.8, len * 1.24, h * 1.6);
   ctx.restore();
+  // crisp rim along the back so the silhouette pops off the water
+  ctx.strokeStyle = 'rgba(255,246,214,0.75)'; ctx.lineWidth = Math.max(2, len * 0.008);
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.44, -h * 0.06);
+  ctx.bezierCurveTo(-len * 0.18, -h * 0.6, len * 0.28, -h * 0.56, len * 0.48, -h * 0.1);
+  ctx.stroke();
   // pectoral fin
   ctx.fillStyle = sp.fin;
   ctx.beginPath();

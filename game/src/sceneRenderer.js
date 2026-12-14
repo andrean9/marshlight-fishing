@@ -1,5 +1,5 @@
 // Dawn marsh scene: sky, sun, layered mountains, jetty, reeds, lily pads.
-export function drawScene(ctx, W, H, t, weather) {
+export function drawScene(ctx, W, H, t, weather, boatTier) {
   const horizon = H * 0.56;
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
   sky.addColorStop(0, '#7fc7bd'); sky.addColorStop(0.38, '#f2c078'); sky.addColorStop(0.72, '#f9dfa8'); sky.addColorStop(1, '#fff3cf');
@@ -83,7 +83,7 @@ export function drawScene(ctx, W, H, t, weather) {
       ctx.beginPath(); ctx.ellipse(lx + p * 9 * s, ly - 10 * s, 7 * s, 11 * s, p * 0.5, 0, 7); ctx.fill();
     }
   }
-  drawJetty(ctx, H);
+  if (boatTier > 0) drawBoat(ctx, H, t, boatTier); else drawJetty(ctx, H);
   drawReeds(ctx, W, H, t);
   // floating pollen motes catching the light
   ctx.fillStyle = 'rgba(255,238,180,0.75)';
@@ -134,21 +134,26 @@ function drawJetty(ctx, H) {
   ctx.fillStyle = '#2f6f6a'; ctx.fillRect(28, deckY - 44, 58, 30);
   ctx.fillStyle = '#f2c14e'; ctx.fillRect(50, deckY - 36, 14, 8);
 }
-export function drawAngler(ctx, H, rodTip, lean) {
+export function drawAngler(ctx, H, rodTip, lean, fashionTier) {
   // Modern angler: cap, sunglasses, hooded fishing jacket, cargo pants,
   // sneakers — braced stance, both hands gripping a bent rod.
   const deckY = H * 0.68 - 14;
-  const x = 152, y = deckY, S = 1.3;
+  const x = 152, y = deckY, S = 1.42; // hero scale: reads at thumbnail size
   const fight = Math.abs(lean || 0) > 0.01;
   const back = fight ? -13 : -4; // torso leans away from the fish when pulling
   ctx.save(); ctx.translate(x, y); ctx.scale(S, S);
-  // soft shadow on the deck
-  ctx.fillStyle = 'rgba(20,35,25,0.35)';
-  ctx.beginPath(); ctx.ellipse(4, 3, 62, 9, 0, 0, 7); ctx.fill();
+  // layered contact shadow: grounds the 3D-style figure on the deck
+  ctx.fillStyle = 'rgba(20,35,25,0.22)';
+  ctx.beginPath(); ctx.ellipse(10, 5, 78, 12, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(20,35,25,0.38)';
+  ctx.beginPath(); ctx.ellipse(4, 3, 58, 8, 0, 0, 7); ctx.fill();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // ---- legs: tapered cargo pants, knees bent in a braced stance ----
   const leg = (hipX, kneeX, kneeY, footX, shade) => {
-    ctx.fillStyle = shade;
+    // cylindrical shading: dark edge, lit centre, dark edge (3D volume)
+    const lg = ctx.createLinearGradient(hipX - 14, 0, hipX + 14, 0);
+    lg.addColorStop(0, shade); lg.addColorStop(0.45, '#5b7a94'); lg.addColorStop(1, shade);
+    ctx.fillStyle = lg;
     ctx.beginPath();
     ctx.moveTo(hipX - 13, -86); ctx.lineTo(hipX + 13, -86);
     ctx.lineTo(kneeX + 11, kneeY); ctx.lineTo(footX + 10, -14);
@@ -178,8 +183,15 @@ export function drawAngler(ctx, H, rodTip, lean) {
   shoe(-40); shoe(44);
   // ---- torso: hooded fishing jacket, leaning back against the pull ----
   const hipX = 2, hipY = -84, shoX = 8 + back, shoY = -150;
-  const jacket = ctx.createLinearGradient(shoX - 30, shoY, shoX + 34, hipY);
-  jacket.addColorStop(0, '#ff8a3d'); jacket.addColorStop(1, '#e85d1f');
+  const jacket = ctx.createLinearGradient(shoX - 34, shoY, shoX + 34, hipY);
+  const FASHION = [
+    ['#c94a12', '#ff9a4d', '#ff7a2e', '#d9531a'], // Classic
+    ['#7c2d12', '#fb7185', '#f97316', '#9a3412'], // Sunset Jacket
+    ['#164e63', '#22d3ee', '#a3e635', '#155e75'], // Neon Shades set
+    ['#92400e', '#fde68a', '#f59e0b', '#b45309'], // Golden Angler Set
+  ][fashionTier || 0];
+  jacket.addColorStop(0, FASHION[0]); jacket.addColorStop(0.38, FASHION[1]);
+  jacket.addColorStop(0.62, FASHION[2]); jacket.addColorStop(1, FASHION[3]);
   ctx.fillStyle = jacket;
   ctx.beginPath();
   ctx.moveTo(hipX - 26, hipY + 4);
@@ -192,6 +204,9 @@ export function drawAngler(ctx, H, rodTip, lean) {
   ctx.strokeStyle = 'rgba(255,214,140,0.9)'; ctx.lineWidth = 3.4;
   ctx.beginPath(); ctx.moveTo(shoX - 24, shoY + 8);
   ctx.quadraticCurveTo(shoX - 33, -118, hipX - 25, hipY); ctx.stroke();
+  // specular sheen across the shoulder (glossy 3D render cue)
+  ctx.fillStyle = 'rgba(255,240,210,0.35)';
+  ctx.beginPath(); ctx.ellipse(shoX - 8, shoY + 18, 20, 9, -0.5, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(140,45,10,0.45)'; ctx.lineWidth = 2.4;
   for (const fx of [-14, -2]) {
     ctx.beginPath(); ctx.moveTo(shoX + fx, shoY + 22);
@@ -356,6 +371,51 @@ export function drawAngler(ctx, H, rodTip, lean) {
   ctx.fillStyle = '#ffd166';
   ctx.beginPath(); ctx.arc(rx - 22, ry + 26, 6, 0, 7); ctx.fill();
   ctx.restore();
+}
+
+// Player boat, upgraded in the shop: wooden boat -> marsh skiff -> golden
+// speedboat. The angler stands on its deck; hull bobs gently on the water.
+function drawBoat(ctx, H, t, tier) {
+  const deckY = H * 0.68 - 14, bob = Math.sin(t * 1.6) * 3;
+  const hull = ['#8a5f38', '#0f766e', '#d9a441'][tier - 1];
+  const trim = ['#5a3d26', '#f2c14e', '#fff3cf'][tier - 1];
+  ctx.save(); ctx.translate(0, bob);
+  ctx.fillStyle = 'rgba(6,30,24,0.35)';
+  ctx.beginPath(); ctx.ellipse(170, deckY + 74, 215, 15, 0, 0, 7); ctx.fill();
+  const g = ctx.createLinearGradient(0, deckY, 0, deckY + 78);
+  g.addColorStop(0, hull); g.addColorStop(1, '#3d2a18');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-30, deckY); ctx.lineTo(392, deckY);
+  ctx.quadraticCurveTo(360, deckY + 62, 280, deckY + 74);
+  ctx.lineTo(70, deckY + 74); ctx.quadraticCurveTo(0, deckY + 58, -30, deckY);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = trim; ctx.fillRect(-30, deckY - 4, 422, 9);
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 3;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(-6, deckY + i * 18);
+    ctx.quadraticCurveTo(180, deckY + i * 18 + 8, 366, deckY + i * 15); ctx.stroke();
+  }
+  if (tier >= 2) { // canopy + lantern on skiff and up
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(36, deckY); ctx.lineTo(36, deckY - 118); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(250, deckY); ctx.lineTo(250, deckY - 118); ctx.stroke();
+    ctx.fillStyle = tier >= 3 ? '#f59e0b' : '#0f766e';
+    ctx.beginPath(); ctx.ellipse(143, deckY - 122, 128, 20, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(36, deckY - 96, 9, 0, 7); ctx.fill();
+  }
+  if (tier >= 3) { // outboard motor
+    ctx.fillStyle = '#1f2937'; ctx.fillRect(-44, deckY - 34, 30, 52);
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(-44, deckY - 34, 30, 10);
+  }
+  ctx.fillStyle = '#c94f38'; ctx.fillRect(300, deckY - 38, 44, 38); // bucket
+  ctx.fillStyle = '#e8e2d2'; ctx.fillRect(300, deckY - 38, 44, 9);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.ellipse(180, deckY + 82 + i * 12, 220 + i * 34, 9, 0, 0.15, 2.9); ctx.stroke();
+  }
 }
 function drawReeds(ctx, W, H, t) {
   ctx.lineCap = 'round';
