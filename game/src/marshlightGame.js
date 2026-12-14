@@ -1,5 +1,5 @@
 // Marshlight: Wild Catch — cast, read the bobber, fight on tension, fill the logbook.
-import { SPECIES, SPOTS, pickSpecies, rollWeight, catchValue } from './speciesCatalog.js';
+import { SPECIES, SPOTS, RARITY, pickSpecies, rollWeight, catchValue } from './speciesCatalog.js';
 import { drawFish } from './fishRenderer.js';
 import { drawScene, drawAngler } from './sceneRenderer.js';
 
@@ -288,13 +288,20 @@ function drawFight() {
   ctx.fillStyle = 'rgba(16,34,28,0.94)'; panel(220, 420, 600, 112, 16);
   text('LINE TENSION', 244, 444, 19, '#ffffff');
   text(status, 796, 444, 17, perfect ? '#ffd166' : inSweet ? '#57cc7a' : '#ff8a7a', 'right', 800);
+  // green -> yellow -> red gradient bar; the middle sweet spot is outlined
+  const grad = ctx.createLinearGradient(244, 0, 244 + 552, 0);
+  grad.addColorStop(0, '#e5484d'); grad.addColorStop(SWEET_LO, '#f2c14e');
+  grad.addColorStop(0.5, '#57cc7a'); grad.addColorStop(SWEET_HI, '#f2c14e');
+  grad.addColorStop(1, '#e5484d');
+  ctx.fillStyle = grad; panel(244, 462, 552, 26, 7);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(244 + SWEET_LO * 552, 460, (SWEET_HI - SWEET_LO) * 552, 30, 8); ctx.stroke();
   const zones = [
-    ['#e2703a', 0, SWEET_LO, 'TOO SLACK'],
-    ['#57cc7a', SWEET_LO, SWEET_HI, 'SWEET SPOT'],
-    ['#e5484d', SWEET_HI, 1, 'TOO HARD'],
+    [null, 0, SWEET_LO, 'TOO SLACK'],
+    [null, SWEET_LO, SWEET_HI, 'SWEET SPOT'],
+    [null, SWEET_HI, 1, 'TOO HARD'],
   ];
   for (const [color, a, b, label] of zones) {
-    ctx.fillStyle = color; panel(244 + a * 552, 462, (b - a) * 552 - 4, 26, 7);
     if (label === 'SWEET SPOT') {
       // split around the centred needle so neither word is hidden behind it
       text('SWEET', 244 + 0.5 * 552 - 12, 476, 15, '#10221c', 'right', 800);
@@ -318,19 +325,32 @@ function drawFight() {
   ctx.fillStyle = '#57cc7a'; panel(372, 509, 300 * Math.max(0, S.stamina), 16, 8);
   text(Math.round(Math.max(0, S.stamina) * 100) + '%', 686, 518, 15, '#ffffff');
 }
-function drawCatchCard() {
+function drawCoinRain(t) {
+  // gold coins showering down on a catch; positions are a fixed pattern
+  // offset by time so screenshot mode (fixed t) renders identically
+  for (let i = 0; i < 26; i++) {
+    const x = 90 + ((i * 173) % 1100);
+    const y = ((i * 97 + t * 190) % 760) - 30;
+    const r = 14 + (i % 3) * 5, squash = Math.abs(Math.sin(t * 4 + i));
+    ctx.fillStyle = '#f2c14e';
+    ctx.beginPath(); ctx.ellipse(x, y, r * (0.35 + squash * 0.65), r, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#b97e14'; ctx.lineWidth = 2; ctx.stroke();
+    text('$', x, y + 1, r, '#8a5d0a', 'center', 800);
+  }
+}
+function drawCatchCard(t) {
   if (S.mode !== 'caught' || !S.lastCatch) return;
   const { sp, kg, value, isNew } = S.lastCatch;
   ctx.fillStyle = 'rgba(10,26,20,0.55)'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#17352a'; panel(330, 150, 620, 400, 22);
-  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4;
+  ctx.strokeStyle = RARITY[sp.rarity].color; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.roundRect(330, 150, 620, 400, 22); ctx.stroke();
   text(isNew ? 'NEW SPECIES!' : 'CAUGHT!', 640, 196, 38, '#ffd166', 'center', 800);
   drawFish(ctx, sp, 640, 322, 430, false);
   text(sp.name, 640, 442, 36, '#ffffff', 'center', 800);
   text(sp.latin, 640, 476, 18, '#bfe3cf', 'center', 600);
   text(kg.toFixed(2) + ' kg', 430, 518, 26, '#ffffff', 'center');
-  ctx.fillStyle = sp.rarity === 'Legendary' ? '#ffd166' : sp.rarity === 'Rare' ? '#b388ff' : '#57cc7a';
+  ctx.fillStyle = RARITY[sp.rarity].color;
   panel(552, 500, 176, 36, 18);
   text(sp.rarity.toUpperCase(), 640, 519, 17, '#10221c', 'center', 800);
   text('+' + value + ' coins', 850, 518, 26, '#ffd166', 'center', 800);
@@ -341,20 +361,24 @@ function drawPanels() {
   const totalFish = SPECIES.reduce((a, sp) => a + S.log[sp.id].count, 0);
   const totalCoins = 4429;
   ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(120, 130, 520, 470, 18);
-  text('LOGBOOK  ' + found + '/' + SPECIES.length, 146, 164, 25, '#ffd166');
+  text('FISH CATALOG  ' + found + '/' + SPECIES.length, 146, 164, 25, '#ffd166');
   text(totalFish + ' fish · ' + totalCoins + ' coins', 614, 164, 15, '#bfe3cf', 'right', 600);
   SPECIES.forEach((sp, i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const x = 146 + col * 258, y = 196 + row * 64;
     const entry = S.log[sp.id];
     ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(x, y, 246, 56, 10);
+    ctx.strokeStyle = RARITY[sp.rarity].color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, 246, 56, 10); ctx.stroke();
     if (entry.count > 0) {
       drawFish(ctx, sp, x + 48, y + 28, 82, false);
       text(sp.name, x + 100, y + 19, 16, '#ffffff');
-      text('x' + entry.count + ' · record ' + entry.best.toFixed(2) + ' kg', x + 100, y + 41, 13, '#bfe3cf', 'left', 600);
+      text(sp.rarity.toUpperCase() + ' · ' + sp.base + 'c+', x + 100, y + 41, 13, RARITY[sp.rarity].color, 'left', 800);
+      text('x' + entry.count, x + 238, y + 41, 13, '#bfe3cf', 'right', 700);
     } else {
       text('???', x + 48, y + 28, 22, '#7d9b8a', 'center', 800);
-      text(SPOTS.find(s => s.id === sp.spot).name + ' (long cast)', x + 100, y + 28, 13, '#7d9b8a', 'left', 600);
+      text(sp.rarity.toUpperCase() + ' · ' + sp.base + 'c+', x + 100, y + 19, 13, RARITY[sp.rarity].color, 'left', 800);
+      text(SPOTS.find(s => s.id === sp.spot).name, x + 100, y + 41, 13, '#7d9b8a', 'left', 600);
     }
   });
   ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(668, 130, 492, 470, 18);
@@ -438,7 +462,8 @@ function draw(now) {
   drawPower();
   drawFight();
   drawPanels();
-  drawCatchCard();
+  drawCatchCard(t);
+  if (S.mode === 'caught') drawCoinRain(t);
 }
 
 // deterministic screenshot states
