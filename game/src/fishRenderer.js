@@ -1,0 +1,88 @@
+// Draws each species as a big readable silhouette, always in the water.
+export function drawFish(ctx, sp, x, y, len, flip, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(flip ? -1 : 1, 1);
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
+  const h = len * (sp.shape === 'deep' ? 0.52 : sp.shape === 'feather' ? 0.4 : sp.shape === 'catfish' ? 0.3 : 0.34);
+  // tail
+  ctx.fillStyle = sp.fin;
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.42, 0);
+  ctx.lineTo(-len * 0.62, -h * 0.55);
+  ctx.lineTo(-len * 0.56, 0);
+  ctx.lineTo(-len * 0.62, h * 0.55);
+  ctx.closePath(); ctx.fill();
+  // body
+  const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  g.addColorStop(0, sp.body); g.addColorStop(0.62, sp.body); g.addColorStop(1, sp.belly);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.46, 0);
+  ctx.bezierCurveTo(-len * 0.2, -h * 0.62, len * 0.28, -h * 0.58, len * 0.5, -h * 0.08);
+  ctx.bezierCurveTo(len * 0.54, 0, len * 0.5, h * 0.12, len * 0.34, h * 0.34);
+  ctx.bezierCurveTo(len * 0.05, h * 0.62, -len * 0.28, h * 0.5, -len * 0.46, 0);
+  ctx.fill();
+  // dorsal fin
+  ctx.fillStyle = sp.fin;
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.18, -h * 0.42);
+  ctx.quadraticCurveTo(len * 0.05, -h * 0.78, len * 0.3, -h * 0.4);
+  ctx.quadraticCurveTo(len * 0.05, -h * 0.3, -len * 0.18, -h * 0.42);
+  ctx.fill();
+  // stripes for snakeheads, spots for featherback
+  ctx.save();
+  ctx.clip();
+  if (sp.shape === 'snakehead') {
+    ctx.strokeStyle = 'rgba(24,34,14,0.8)'; ctx.lineWidth = len * 0.06;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      const sx = -len * 0.36 + i * len * 0.14;
+      ctx.moveTo(sx, -h * 0.6); ctx.quadraticCurveTo(sx + len * 0.05, 0, sx, h * 0.6); ctx.stroke();
+    }
+  }
+  if (sp.shape === 'feather') {
+    ctx.fillStyle = 'rgba(40,50,55,0.7)';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(-len * 0.34 + i * len * 0.11, h * 0.22, len * 0.028, 0, 7); ctx.fill();
+    }
+  }
+  if (sp.shape === 'arowana') {
+    ctx.strokeStyle = 'rgba(240,220,140,0.8)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.arc(-len * 0.3 + i * len * 0.11, 0, h * 0.3, -1.1, 1.1); ctx.stroke();
+    }
+  }
+  // scale sheen
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.beginPath(); ctx.ellipse(len * 0.05, -h * 0.22, len * 0.34, h * 0.18, -0.08, 0, 7); ctx.fill();
+  ctx.restore();
+  // pectoral fin
+  ctx.fillStyle = sp.fin;
+  ctx.beginPath();
+  ctx.moveTo(len * 0.18, h * 0.08);
+  ctx.quadraticCurveTo(len * 0.02, h * 0.5, -len * 0.08, h * 0.42);
+  ctx.quadraticCurveTo(len * 0.08, h * 0.16, len * 0.18, h * 0.08);
+  ctx.fill();
+  // gill + eye + mouth
+  ctx.strokeStyle = 'rgba(20,30,25,0.5)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(len * 0.3, 0, h * 0.34, -1.2, 1.2); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(len * 0.4, -h * 0.14, len * 0.032, 0, 7); ctx.fill();
+  ctx.fillStyle = '#14201a';
+  ctx.beginPath(); ctx.arc(len * 0.41, -h * 0.14, len * 0.017, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,30,25,0.75)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(len * 0.5, h * 0.06, len * 0.035, 2.6, 4.4); ctx.stroke();
+  if (sp.shape === 'catfish') {
+    ctx.strokeStyle = 'rgba(240,240,230,0.9)'; ctx.lineWidth = 2.5;
+    for (const dy of [-0.06, 0.05]) {
+      ctx.beginPath();
+      ctx.moveTo(len * 0.5, h * dy);
+      ctx.quadraticCurveTo(len * 0.68, h * (dy - 0.12), len * 0.78, h * (dy - 0.02));
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}

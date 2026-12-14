@@ -1,0 +1,26 @@
+# Marshlight: Wild Catch
+
+A dawn swamp fishing game in one canvas. Charge your cast to choose a spot —
+Reed Bay, Deep Channel, or Open Water — watch the bobber, strike on the dip,
+then fight the fish on line tension: hold to reel, release when it surges or
+the line snaps. Twelve swamp species with English names fill the logbook;
+coins buy better rods, reels, line, and bait at the jetty shop.
+
+## Play
+
+Open `game/index.html` in a desktop browser, or serve the folder:
+
+    node serve.ts
+
+Controls: hold and release SPACE (or mouse) to cast, SPACE to strike and to
+reel, L for the logbook, B for the shop, M for sound. Progress saves locally.
+
+## Layout
+
+- `game/src/marshlightGame.js` — game state, input, HUD, panels
+- `game/src/sceneRenderer.js` — dawn marsh, jetty, angler
+- `game/src/fishRenderer.js` — species silhouettes
+- `game/src/speciesCatalog.js` — species, spots, catch economy
+- `main.ts` — deterministic hand-in builder (game + screenshots + dossier)
+
+Zero network, zero dependencies. MIT licensed.
