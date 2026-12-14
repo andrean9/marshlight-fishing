@@ -100,34 +100,217 @@ function drawJetty(ctx, H) {
   ctx.fillStyle = '#f2c14e'; ctx.fillRect(50, deckY - 36, 14, 8);
 }
 export function drawAngler(ctx, H, rodTip, lean) {
+  // Modern angler: cap, sunglasses, hooded fishing jacket, cargo pants,
+  // sneakers — braced stance, both hands gripping a bent rod.
   const deckY = H * 0.68 - 14;
-  const x = 150, y = deckY;
-  ctx.save(); ctx.translate(x, y); ctx.rotate(lean || 0);
-  // legs
-  ctx.strokeStyle = '#33506b'; ctx.lineWidth = 13; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0, -62); ctx.lineTo(-14, 0); ctx.moveTo(0, -62); ctx.lineTo(20, 0); ctx.stroke();
-  // torso shirt
-  ctx.strokeStyle = '#e2703a'; ctx.lineWidth = 24;
-  ctx.beginPath(); ctx.moveTo(0, -62); ctx.lineTo(6, -118); ctx.stroke();
-  // head + straw hat
-  ctx.fillStyle = '#e8b08a';
-  ctx.beginPath(); ctx.arc(8, -136, 17, 0, 7); ctx.fill();
-  ctx.fillStyle = '#e9c46a';
-  ctx.beginPath(); ctx.ellipse(8, -148, 38, 9, -0.06, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(8, -154, 20, 11, 0, 3.14, 0); ctx.fill();
-  // arms to rod
-  ctx.strokeStyle = '#e8b08a'; ctx.lineWidth = 10;
-  ctx.beginPath(); ctx.moveTo(6, -110); ctx.lineTo(52, -92); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(4, -104); ctx.lineTo(38, -80); ctx.stroke();
-  ctx.restore();
-  // rod
-  ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  const x = 148, y = deckY;
+  const fight = Math.abs(lean || 0) > 0.01;
+  const back = fight ? -13 : -4; // torso leans away from the fish when pulling
+  ctx.save(); ctx.translate(x, y);
+  // soft shadow on the deck
+  ctx.fillStyle = 'rgba(20,35,25,0.35)';
+  ctx.beginPath(); ctx.ellipse(4, 3, 62, 9, 0, 0, 7); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // ---- legs: tapered cargo pants, knees bent in a braced stance ----
+  const leg = (hipX, kneeX, kneeY, footX, shade) => {
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.moveTo(hipX - 13, -86); ctx.lineTo(hipX + 13, -86);
+    ctx.lineTo(kneeX + 11, kneeY); ctx.lineTo(footX + 10, -14);
+    ctx.lineTo(footX - 11, -14); ctx.lineTo(kneeX - 12, kneeY);
+    ctx.closePath(); ctx.fill();
+    // cargo pocket + cuff
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(kneeX - 9, kneeY + 8, 18, 15);
+    ctx.fillRect(footX - 11, -22, 21, 8);
+  };
+  leg(-8, -30, -46, -40, '#2e4356');   // back leg, braced behind
+  leg(12, 34, -50, 44, '#3a5468');     // front leg, bent toward the water
+  // ---- sneakers: white sole, teal upper, toe cap ----
+  const shoe = (fx, flip) => {
+    ctx.fillStyle = '#f4f1e8';
+    ctx.beginPath(); ctx.roundRect(fx - 17, -13, 42, 11, 5); ctx.fill();
+    ctx.fillStyle = '#15917b';
+    ctx.beginPath();
+    ctx.moveTo(fx - 15, -12); ctx.quadraticCurveTo(fx - 12, -27, fx + 2, -27);
+    ctx.quadraticCurveTo(fx + 20, -25, fx + 24, -12); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#0d6e5c'; ctx.fillRect(fx - 15, -17, 38, 5);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(fx - 4 + i * 7, -25); ctx.lineTo(fx + 1 + i * 7, -18); ctx.stroke();
+    }
+  };
+  shoe(-40); shoe(44);
+  // ---- torso: hooded fishing jacket, leaning back against the pull ----
+  const hipX = 2, hipY = -84, shoX = 8 + back, shoY = -150;
+  const jacket = ctx.createLinearGradient(shoX - 30, shoY, shoX + 34, hipY);
+  jacket.addColorStop(0, '#ff8a3d'); jacket.addColorStop(1, '#e85d1f');
+  ctx.fillStyle = jacket;
   ctx.beginPath();
-  ctx.moveTo(x + 30, y - 84);
-  ctx.quadraticCurveTo(x + 150, y - 190, rodTip.x, rodTip.y);
-  ctx.stroke();
-  ctx.fillStyle = '#c94f38';
-  ctx.beginPath(); ctx.arc(x + 46, y - 88, 9, 0, 7); ctx.fill();
+  ctx.moveTo(hipX - 26, hipY + 4);
+  ctx.quadraticCurveTo(shoX - 34, -118, shoX - 24, shoY + 6);   // back
+  ctx.quadraticCurveTo(shoX, shoY - 8, shoX + 26, shoY + 4);    // shoulders
+  ctx.quadraticCurveTo(shoX + 34, -112, hipX + 27, hipY + 4);   // chest
+  ctx.quadraticCurveTo(hipX, hipY + 12, hipX - 26, hipY + 4);
+  ctx.closePath(); ctx.fill();
+  // teal chest panel + zipper + hem band
+  ctx.fillStyle = '#0f766e';
+  ctx.beginPath();
+  ctx.moveTo(shoX + 4, shoY + 2); ctx.lineTo(shoX + 26, shoY + 4);
+  ctx.quadraticCurveTo(shoX + 34, -112, hipX + 27, hipY + 4);
+  ctx.lineTo(hipX + 6, hipY + 8); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,30,35,0.75)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(shoX + 4, shoY + 4); ctx.lineTo(hipX + 6, hipY + 6); ctx.stroke();
+  ctx.fillStyle = '#17352a'; ctx.fillRect(hipX - 26, hipY - 2, 54, 10);
+  ctx.fillStyle = '#ffd166'; ctx.fillRect(hipX + 2, hipY - 1, 10, 8); // belt buckle
+  // chest pocket with flap
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath(); ctx.roundRect(shoX + 12, -128, 20, 18, 3); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(shoX + 22, -119, 3, 0, 7); ctx.fill();
+  // hood resting behind the neck
+  ctx.fillStyle = '#0d6e5c';
+  ctx.beginPath(); ctx.ellipse(shoX - 24, shoY + 8, 15, 20, 0.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#15917b';
+  ctx.beginPath(); ctx.ellipse(shoX - 27, shoY + 4, 10, 15, 0.5, 0, 7); ctx.fill();
+  // ---- head: face in 3/4, looking toward the fish ----
+  const hx = shoX + 12, hy = shoY - 30;
+  ctx.fillStyle = '#d98e5f'; // neck
+  ctx.fillRect(hx - 8, hy + 16, 15, 18);
+  const skin = ctx.createRadialGradient(hx + 8, hy - 6, 6, hx, hy, 34);
+  skin.addColorStop(0, '#f6c391'); skin.addColorStop(1, '#e09a68');
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.ellipse(hx, hy, 25, 28, 0, 0, 7); ctx.fill();
+  // ear + side hair
+  ctx.fillStyle = '#e8a878';
+  ctx.beginPath(); ctx.ellipse(hx - 23, hy + 3, 6, 9, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2b2118';
+  ctx.beginPath(); ctx.ellipse(hx - 19, hy - 12, 9, 15, 0.35, 0, 7); ctx.fill();
+  // jaw shade + cheek
+  ctx.fillStyle = 'rgba(180,105,60,0.35)';
+  ctx.beginPath(); ctx.ellipse(hx + 12, hy + 17, 13, 9, -0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(244,140,110,0.45)';
+  ctx.beginPath(); ctx.ellipse(hx + 15, hy + 9, 7, 5, 0, 0, 7); ctx.fill();
+  // nose
+  ctx.strokeStyle = '#c47a48'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(hx + 19, hy + 1); ctx.quadraticCurveTo(hx + 26, hy + 8, hx + 19, hy + 12); ctx.stroke();
+  // mouth: grin when calm, gritted teeth when fighting
+  if (fight) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.roundRect(hx + 6, hy + 16, 17, 8, 3); ctx.fill();
+    ctx.strokeStyle = '#8a4b2a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx + 14, hy + 16); ctx.lineTo(hx + 14, hy + 24); ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#8a4b2a'; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.arc(hx + 11, hy + 13, 9, 0.25, 2.5); ctx.stroke();
+  }
+  // ---- sunglasses: dark lenses, teal frame, glint ----
+  ctx.fillStyle = '#12303a';
+  ctx.beginPath(); ctx.roundRect(hx - 6, hy - 12, 19, 15, 6); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(hx + 15, hy - 12, 18, 15, 6); ctx.fill();
+  ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.roundRect(hx - 6, hy - 12, 19, 15, 6); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(hx + 15, hy - 12, 18, 15, 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx + 13, hy - 7); ctx.lineTo(hx + 15, hy - 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx - 6, hy - 8); ctx.lineTo(hx - 22, hy - 11); ctx.stroke(); // temple arm
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(hx + 19, hy - 9); ctx.lineTo(hx + 26, hy - 1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx - 1, hy - 9); ctx.lineTo(hx + 5, hy - 2); ctx.stroke();
+  // eyebrow above the shades, angled with effort
+  ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(hx + 14, hy - 17); ctx.lineTo(hx + 31, hy - (fight ? 14 : 18)); ctx.stroke();
+  // ---- modern cap: curved brim forward, panels, button, logo dot ----
+  const cap = ctx.createLinearGradient(hx - 26, hy - 44, hx + 30, hy - 16);
+  cap.addColorStop(0, '#14b8a6'); cap.addColorStop(1, '#0f766e');
+  ctx.fillStyle = cap;
+  ctx.beginPath();
+  ctx.ellipse(hx + 1, hy - 20, 27, 21, 0, Math.PI, 0);
+  ctx.quadraticCurveTo(hx + 28, hy - 12, hx + 1, hy - 13);
+  ctx.quadraticCurveTo(hx - 26, hy - 12, hx - 26, hy - 20);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(6,60,54,0.55)'; ctx.lineWidth = 2;
+  for (const off of [-14, 0, 14]) {
+    ctx.beginPath(); ctx.moveTo(hx + 1, hy - 40);
+    ctx.quadraticCurveTo(hx + 1 + off, hy - 30, hx + 1 + off * 1.5, hy - 14); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.arc(hx + 1, hy - 41, 4.5, 0, 7); ctx.fill(); // button
+  // brim sweeping forward over the shades
+  ctx.fillStyle = '#0b5a52';
+  ctx.beginPath();
+  ctx.moveTo(hx + 8, hy - 19);
+  ctx.quadraticCurveTo(hx + 44, hy - 24, hx + 52, hy - 13);
+  ctx.quadraticCurveTo(hx + 34, hy - 7, hx + 10, hy - 11);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.arc(hx + 16, hy - 27, 5, 0, 7); ctx.fill(); // logo
+  ctx.fillStyle = '#0b5a52';
+  ctx.beginPath(); ctx.arc(hx + 16, hy - 27, 2.2, 0, 7); ctx.fill();
+  // ---- arms: jacket sleeves, forearms, hands gripping the rod ----
+  const gripBack = { x: 58, y: -104 }, gripFront = { x: 86, y: -118 };
+  const arm = (sho, elbow, hand, sleeve) => {
+    ctx.strokeStyle = sleeve; ctx.lineWidth = 19;
+    ctx.beginPath(); ctx.moveTo(sho.x, sho.y);
+    ctx.quadraticCurveTo(elbow.x, elbow.y, hand.x - 14, hand.y + 4); ctx.stroke();
+    ctx.strokeStyle = '#e8a878'; ctx.lineWidth = 12; // forearm
+    ctx.beginPath(); ctx.moveTo(hand.x - 16, hand.y + 5); ctx.lineTo(hand.x, hand.y); ctx.stroke();
+    // hand wrapped on the grip: knuckles + thumb
+    ctx.fillStyle = '#f0b183';
+    ctx.beginPath(); ctx.ellipse(hand.x, hand.y, 10, 9, -0.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c47a48'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(hand.x - 4 + i * 5, hand.y + 2, 4, 0.4, 2.6); ctx.stroke();
+    }
+  };
+  arm({ x: shoX - 6, y: shoY + 16 }, { x: 26, y: -104 }, gripBack, '#d9531a');
+  arm({ x: shoX + 18, y: shoY + 14 }, { x: 52, y: -128 }, gripFront, '#f06a24');
+  ctx.restore();
+  // ---- rod: cork handle, reel, blank bent hard toward the tip ----
+  const handleA = { x: x + 44, y: y - 98 }, handleB = { x: x + 92, y: y - 122 };
+  const bend = fight ? 1 : 0.55;
+  const ctrl = {
+    x: handleB.x + (rodTip.x - handleB.x) * 0.42,
+    y: Math.min(handleB.y, rodTip.y) - 118 * bend,
+  };
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 11; // cork grip
+  ctx.beginPath(); ctx.moveTo(handleA.x, handleA.y); ctx.lineTo(handleB.x, handleB.y); ctx.stroke();
+  ctx.strokeStyle = '#5f3d20'; ctx.lineWidth = 2;
+  for (let i = 1; i < 5; i++) {
+    const gx = handleA.x + (handleB.x - handleA.x) * i / 5;
+    const gy = handleA.y + (handleB.y - handleA.y) * i / 5;
+    ctx.beginPath(); ctx.moveTo(gx - 3, gy - 5); ctx.lineTo(gx + 3, gy + 5); ctx.stroke();
+  }
+  // blank, tapering: draw in segments along the quadratic curve
+  const q = t => ({
+    x: (1 - t) * (1 - t) * handleB.x + 2 * (1 - t) * t * ctrl.x + t * t * rodTip.x,
+    y: (1 - t) * (1 - t) * handleB.y + 2 * (1 - t) * t * ctrl.y + t * t * rodTip.y,
+  });
+  for (let i = 0; i < 14; i++) {
+    const a = q(i / 14), b = q((i + 1) / 14);
+    ctx.strokeStyle = i % 2 ? '#243b46' : '#2e4a58';
+    ctx.lineWidth = 6.5 - i * 0.36;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // line guides
+  ctx.strokeStyle = '#c8d6da'; ctx.lineWidth = 2;
+  for (const t of [0.22, 0.45, 0.68, 0.88]) {
+    const p = q(t);
+    ctx.beginPath(); ctx.arc(p.x, p.y + 6, 5 - t * 2, 0, 7); ctx.stroke();
+  }
+  // spinning reel under the grip: body, spool, handle knob
+  const rx = x + 70, ry = y - 96;
+  ctx.strokeStyle = '#243b46'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(rx - 4, ry - 14); ctx.lineTo(rx, ry); ctx.stroke();
+  ctx.fillStyle = '#334155';
+  ctx.beginPath(); ctx.ellipse(rx, ry + 6, 13, 15, 0.3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath(); ctx.ellipse(rx + 4, ry + 2, 9, 11, 0.3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e5484d';
+  ctx.beginPath(); ctx.arc(rx + 4, ry + 2, 4, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#243b46'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(rx - 8, ry + 14); ctx.lineTo(rx - 20, ry + 24); ctx.stroke();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.arc(rx - 22, ry + 26, 6, 0, 7); ctx.fill();
 }
 function drawReeds(ctx, W, H, t) {
   ctx.lineCap = 'round';
