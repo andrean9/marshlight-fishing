@@ -1,6 +1,7 @@
 // Marshlight: Wild Catch — cast, read the bobber, fight on tension, fill the logbook.
 import { SPECIES, SPOTS, RARITY, pickSpecies, rollWeight } from './speciesCatalog.js';
 import { marketPrice, sellQuote, topSeller } from './fishMarket.js';
+import { leaderboard } from './leaderboard.js';
 import { drawFish } from './fishRenderer.js';
 import { drawScene, drawAngler } from './sceneRenderer.js';
 
@@ -125,6 +126,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'KeyL') { S.panel = S.panel === 'log' ? null : 'log'; }
   if (e.code === 'KeyB') { S.panel = S.panel === 'shop' ? null : 'shop'; }
+  if (e.code === 'KeyT') { S.panel = S.panel === 'rank' ? null : 'rank'; }
   if (e.code === 'KeyM') S.sound = !S.sound;
   if (S.panel === 'shop' && ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7'].includes(e.code)) buy(e.code);
 });
@@ -264,7 +266,7 @@ function drawHud() {
   text(hot.species.name + ' · ' + hot.price + ' coins', 640, 93, 17, '#ffffff');
   text('+' + Math.min(15, S.gear.fashion * 5) + '% outfit', 1036, 93, 15, '#57cc7a', 'right', 800);
   // bottom buttons
-  const btns = [['JOURNAL [L]', 14], ['SHOP [B]', 196], ['SOUND [M]', 348]];
+  const btns = [['JOURNAL [L]', 14], ['SHOP [B]', 196], ['RANK [T]', 348], ['SOUND [M]', 500]];
   for (const [label, bx] of btns) {
     ctx.fillStyle = 'rgba(16,34,28,0.92)'; panel(bx, H - 58, 168, 44, 12);
     text(label, bx + 84, H - 35, 18, '#ffffff', 'center');
@@ -405,63 +407,91 @@ const JOURNAL_HINTS = {
   featherback: 'long cast, Golden Dough', arowana: 'dawn only, Live Minnow',
   kissing: 'shy — wait for the second dip', glasscat: 'secret: still water, no splash',
 };
+function drawLeaderboard() {
+  // Local daily board under journal + shop: top five anglers by coins
+  // earned today, player card highlighted wherever it ranks.
+  const board = leaderboard(S.day, { fish: S.caughtToday, kg: S.kgToday, coins: S.coinsToday });
+  const me = board.find(e => e.isPlayer);
+  const shown = board.slice(0, 5);
+  if (!shown.includes(me)) shown[4] = me;
+  ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(120, 488, 1040, 112, 18);
+  text('LEADERBOARD', 146, 512, 24, '#ffd166');
+  text('LOCAL · TODAY · BY COINS', 340, 512, 14, '#bfe3cf', 'left', 700);
+  text('You are #' + me.rank + ' of ' + board.length, 1134, 512, 17, '#57cc7a', 'right', 800);
+  const medals = ['#ffd166', '#d7e3ea', '#e8a06a'];
+  shown.forEach((e, i) => {
+    const x = 146 + i * 202, y = 528;
+    ctx.fillStyle = e.isPlayer ? 'rgba(87,204,122,0.22)' : 'rgba(255,255,255,0.07)';
+    panel(x, y, 190, 60, 12);
+    ctx.strokeStyle = e.isPlayer ? '#57cc7a' : (medals[e.rank - 1] || 'rgba(255,255,255,0.18)');
+    ctx.lineWidth = e.isPlayer ? 3 : 2;
+    ctx.beginPath(); ctx.roundRect(x, y, 190, 60, 12); ctx.stroke();
+    ctx.fillStyle = medals[e.rank - 1] || '#3a5a4a';
+    ctx.beginPath(); ctx.arc(x + 26, y + 30, 17, 0, 7); ctx.fill();
+    text('#' + e.rank, x + 26, y + 31, 16, '#10221c', 'center', 800);
+    text(e.isPlayer ? 'YOU' : e.name, x + 52, y + 18, 19, e.isPlayer ? '#57cc7a' : '#ffffff', 'left', 800);
+    text(e.fish + ' fish · ' + e.kg.toFixed(1) + ' kg', x + 52, y + 39, 13.5, '#bfe3cf', 'left', 600);
+    text(e.coins + ' coins', x + 180, y + 18, 16, '#ffd166', 'right', 800);
+  });
+}
 function drawPanels() {
   if (!S.panel) return;
   const found = SPECIES.filter(sp => S.log[sp.id].count > 0).length;
   // Discovery Journal: rarity, habitat, hint and record for every species,
   // silhouette until found; sell value in coins with the outfit bonus.
-  ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(120, 130, 520, 470, 18);
-  text('DISCOVERY JOURNAL', 146, 164, 25, '#ffd166');
-  text(found + '/' + SPECIES.length + ' discovered', 614, 164, 15, '#bfe3cf', 'right', 600);
+  ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(120, 122, 520, 354, 18);
+  text('DISCOVERY JOURNAL', 146, 148, 24, '#ffd166');
+  text(found + '/' + SPECIES.length + ' discovered', 614, 148, 15, '#bfe3cf', 'right', 600);
   SPECIES.forEach((sp, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const x = 146 + col * 258, y = 196 + row * 64;
+    const x = 146 + col * 258, y = 166 + row * 47;
     const entry = S.log[sp.id];
     const spotName = SPOTS.find(s => s.id === sp.spot).name;
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(x, y, 246, 56, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(x, y, 246, 42, 10);
     ctx.strokeStyle = RARITY[sp.rarity].color; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(x, y, 246, 56, 10); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x, y, 246, 42, 10); ctx.stroke();
     if (entry.count > 0) {
-      drawFish(ctx, sp, x + 42, y + 28, 74, false);
-      text(sp.name, x + 88, y + 14, 15, '#ffffff');
-      text(sp.rarity.toUpperCase() + ' · ' + spotName, x + 88, y + 31, 11, RARITY[sp.rarity].color, 'left', 800);
-      text('record ' + entry.best.toFixed(2) + ' kg · x' + entry.count, x + 88, y + 47, 12, '#bfe3cf', 'left', 600);
-      text('sell ' + marketPrice(sp, S.day) + 'c', x + 238, y + 47, 13, '#ffd166', 'right', 800);
+      drawFish(ctx, sp, x + 38, y + 21, 66, false);
+      text(sp.name, x + 80, y + 11, 14.5, '#ffffff');
+      text(sp.rarity.toUpperCase() + ' · ' + spotName, x + 80, y + 26, 10.5, RARITY[sp.rarity].color, 'left', 800);
+      text('best ' + entry.best.toFixed(2) + ' kg · x' + entry.count, x + 80, y + 38, 11, '#bfe3cf', 'left', 600);
+      text('sell ' + marketPrice(sp, S.day) + 'c', x + 238, y + 38, 12.5, '#ffd166', 'right', 800);
     } else {
-      drawFish(ctx, sp, x + 42, y + 28, 74, false, 0.16); // silhouette
-      text('???', x + 42, y + 28, 20, '#7d9b8a', 'center', 800);
-      text(sp.rarity.toUpperCase() + ' · ' + spotName, x + 88, y + 14, 12, RARITY[sp.rarity].color, 'left', 800);
-      text(JOURNAL_HINTS[sp.id], x + 88, y + 32, 11.5, '#bfe3cf', 'left', 600);
-      text('sell ' + marketPrice(sp, S.day) + 'c', x + 88, y + 48, 12, '#ffd166', 'left', 800);
+      drawFish(ctx, sp, x + 38, y + 21, 66, false, 0.16); // silhouette
+      text('???', x + 38, y + 21, 17, '#7d9b8a', 'center', 800);
+      text(sp.rarity.toUpperCase() + ' · ' + spotName, x + 80, y + 11, 11.5, RARITY[sp.rarity].color, 'left', 800);
+      text(JOURNAL_HINTS[sp.id], x + 80, y + 25, 11, '#bfe3cf', 'left', 600);
+      text('sell ' + marketPrice(sp, S.day) + 'c', x + 80, y + 38, 11.5, '#ffd166', 'left', 800);
     }
   });
   text('Sell value in coins · outfit bonus +' + Math.min(15, S.gear.fashion * 5) + '% on every catch',
-    380, 592, 13.5, '#bfe3cf', 'center', 600);
-  ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(668, 130, 492, 470, 18);
-  text('JETTY SHOP', 694, 164, 25, '#ffd166');
-  text(S.coins + ' coins', 1134, 164, 19, '#ffffff', 'right');
+    380, 462, 13, '#bfe3cf', 'center', 600);
+  ctx.fillStyle = 'rgba(16,34,28,0.96)'; panel(668, 122, 492, 354, 18);
+  text('JETTY SHOP', 694, 148, 24, '#ffd166');
+  text(S.coins + ' coins', 1134, 148, 19, '#ffffff', 'right');
   GEAR.forEach((g, i) => {
-    const y = 188 + i * 56, tier = S.gear[g.key];
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, y, 440, 48, 10);
+    const y = 166 + i * 41, tier = S.gear[g.key];
+    ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, y, 440, 36, 10);
     for (let d = 0; d < 4; d++) {
       ctx.fillStyle = d <= tier ? '#f2c14e' : '#3a5a4a';
-      ctx.beginPath(); ctx.arc(716 + d * 24, y + 15, 6, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(714 + d * 22, y + 11, 5.5, 0, 7); ctx.fill();
     }
-    text(g.name + ': ' + g.tiers[tier], 716, y + 36, 17, '#ffffff');
+    text(g.name + ': ' + g.tiers[tier], 714, y + 27, 16, '#ffffff');
     if (tier < 3) {
-      text('Next: ' + g.tiers[tier + 1], 1134, y + 15, 13, '#bfe3cf', 'right', 600);
+      text('Next: ' + g.tiers[tier + 1], 1134, y + 11, 12.5, '#bfe3cf', 'right', 600);
       ctx.fillStyle = S.coins >= g.prices[tier + 1] ? '#f59e42' : '#5a6b62';
-      panel(1046, y + 24, 88, 22, 8);
-      text('[' + (i + 1) + '] ' + g.prices[tier + 1] + 'c', 1090, y + 36, 14, '#2a1a08', 'center', 800);
-    } else text('MAX', 1134, y + 26, 15, '#ffd166', 'right', 800);
+      panel(1046, y + 17, 88, 19, 8);
+      text('[' + (i + 1) + '] ' + g.prices[tier + 1] + 'c', 1090, y + 27, 13.5, '#2a1a08', 'center', 800);
+    } else text('MAX', 1134, y + 19, 15, '#ffd166', 'right', 800);
   });
-  const by = 188 + 6 * 56;
-  ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, by, 440, 44, 10);
-  text('Bait pack x12 (you have ' + S.baitCount + ')', 716, by + 18, 17, '#ffffff');
-  text('One bait per cast. No bait, no fishing.', 716, by + 40, 13, '#bfe3cf', 'left', 600);
-  ctx.fillStyle = '#f59e42'; panel(1046, by + 12, 88, 28, 8);
-  text('[7] 45c', 1090, by + 27, 15, '#2a1a08', 'center', 800);
-  text('Today: ' + S.caughtToday + ' fish · ' + S.kgToday.toFixed(1) + ' kg · ' + S.coinsToday + ' coins', 914, 592, 14, '#bfe3cf', 'center', 600);
+  const by = 166 + 6 * 41;
+  ctx.fillStyle = 'rgba(255,255,255,0.07)'; panel(694, by, 440, 36, 10);
+  text('Bait pack x12 (you have ' + S.baitCount + ')', 714, by + 13, 16, '#ffffff');
+  text('One bait per cast. No bait, no fishing.', 714, by + 29, 12, '#bfe3cf', 'left', 600);
+  ctx.fillStyle = '#f59e42'; panel(1046, by + 5, 88, 26, 8);
+  text('[7] 45c', 1090, by + 19, 15, '#2a1a08', 'center', 800);
+  text('Today: ' + S.caughtToday + ' fish · ' + S.kgToday.toFixed(1) + ' kg · ' + S.coinsToday + ' coins', 914, 462, 13.5, '#bfe3cf', 'center', 600);
+  drawLeaderboard();
 }
 
 function draw(now) {
@@ -546,7 +576,7 @@ if (shot === '3') {
 if (shot === '4') {
   S.panel = 'shop'; S.day = 4; S.minutes = 491; S.caughtToday = 9;
   S.kgToday = 11.3; S.coinsToday = 1246; S.questTarget = 12; S.weather = 'rain';
-  S.message = 'Journal + shop: sell value plus outfit bonus';
+  S.message = 'Journal, shop + local leaderboard — top today wins';
 }
 
 let last = performance.now();
