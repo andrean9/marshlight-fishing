@@ -2,8 +2,9 @@
 
 A dawn swamp fishing game in one canvas. Charge your cast to choose a spot —
 Reed Bay, Deep Channel, or Open Water — watch the bobber, strike on the dip,
-then fight the fish on line tension: hold to reel, release when it surges or
-the line snaps. Twelve swamp species with English names fill the logbook;
+then fight the fish on line tension, keeping the needle in the middle sweet
+spot: too slack and the hook works loose, too hard and the line snaps. Twelve
+swamp species with English names fill the logbook;
 coins buy better rods, reels, line, and bait at the jetty shop.
 
 ## Play

@@ -18,12 +18,17 @@ const GEAR = [
   { key: 'bait', name: 'Bait', tiers: ['Worms', 'Shrimp Paste', 'Golden Dough', 'Live Minnow'], prices: [0, 450, 1100, 2600] },
 ];
 
+// The fight is won in the middle: below SWEET_LO the hook works loose and
+// the fish escapes, above SWEET_HI the line strains and snaps. Dead centre
+// (within PERFECT_BAND of 0.5) grades PERFECT; off-centre in the zone, GREAT.
+const SWEET_LO = 0.35, SWEET_HI = 0.65, PERFECT_BAND = 0.04;
 const S = {
   mode: 'idle', // idle | charging | waiting | bite | fight | caught | panel
   panel: null, day: 3, minutes: 380, coins: 1240, baitCount: 18,
   caughtToday: 7, kgToday: 6.4, coinsToday: 486, questTarget: 10,
   spot: 1, power: 0, powerDir: 1, bobber: null, biteAt: 0, biteWindow: 0,
   fish: null, tension: 0, stamina: 1, surge: 0, holding: false,
+  slackTime: 0, strain: 0,
   log: {}, message: 'Hold SPACE to charge your cast', weather: 'clear',
   gear: { rod: 1, reel: 1, line: 0, bait: 1 }, lastCatch: null, sound: true,
 };
@@ -67,9 +72,9 @@ function hookFish() {
   const sp = pickSpecies(rand, SPOTS[S.spot].id, S.gear.bait);
   const kg = rollWeight(rand, sp);
   S.fish = { sp, kg, x: S.bobber.x, y: S.bobber.y + 26, vx: 0 };
-  S.tension = 0.35; S.stamina = 1; S.surge = 0;
+  S.tension = 0.5; S.stamina = 1; S.surge = 0; S.slackTime = 0; S.strain = 0;
   S.mode = 'fight';
-  S.message = 'Hooked! Hold to reel — ease off in the red';
+  S.message = 'Hooked! Keep the tension in the MIDDLE';
   beep(880, 0.15, 'square');
 }
 function landFish() {
@@ -168,18 +173,36 @@ function update(dt, now) {
     S.surge = Math.max(0, S.surge - dt);
     if (rand() < dt * 0.55) S.surge = 0.9 + rand() * 0.8;
     const reelPower = 0.5 + S.gear.reel * 0.14;
+    // Holding pulls tension up, releasing lets it fall. Pulse to stay centred.
     if (S.holding) {
-      S.tension += dt * (0.55 + strength + (S.surge > 0 ? 0.75 : 0)) / (1 + S.gear.line * 0.35);
-      S.stamina -= dt * 0.16 * reelPower;
-      S.fish.x -= dt * 46 * reelPower;
+      S.tension += dt * (0.38 + strength * 0.42 + (S.surge > 0 ? 0.38 : 0)) / (1 + S.gear.line * 0.3);
     } else {
-      S.tension -= dt * 0.85;
-      S.stamina -= dt * 0.035;
-      S.fish.x += dt * (S.surge > 0 ? 60 : 16);
+      S.tension -= dt * 0.55;
     }
-    S.tension = Math.max(0, S.tension);
+    S.tension = Math.max(0, Math.min(1, S.tension));
+    if (S.tension >= SWEET_LO && S.tension <= SWEET_HI) {
+      // Sweet spot: the only zone that wears the fish down and gains line.
+      // Dead centre (PERFECT) drains stamina half again as fast as GREAT.
+      const perfect = Math.abs(S.tension - 0.5) <= PERFECT_BAND;
+      S.stamina -= dt * 0.2 * reelPower * (perfect ? 1.5 : 1);
+      S.fish.x -= dt * 58 * reelPower;
+      S.slackTime = Math.max(0, S.slackTime - dt * 2);
+      S.strain = Math.max(0, S.strain - dt * 1.5);
+    } else if (S.tension < SWEET_LO) {
+      // Too slack / pulled too early: no progress, the hook works loose.
+      S.slackTime += dt;
+      S.stamina = Math.min(1, S.stamina + dt * 0.05);
+      S.fish.x += dt * (S.surge > 0 ? 70 : 30);
+    } else {
+      // Too hard: barely any progress while the line strains toward snapping.
+      S.strain += dt * (S.tension - SWEET_HI) * 2.4;
+      S.stamina -= dt * 0.04;
+      S.fish.x -= dt * 14;
+      S.slackTime = Math.max(0, S.slackTime - dt * 2);
+    }
     S.fish.y = 478 + Math.sin(now / 240) * 9;
-    if (S.tension >= 1) loseFish('SNAP! The line broke — ease off in the red');
+    if (S.tension >= 1 || S.strain >= 1) loseFish('SNAP! Too hard — the line broke');
+    else if (S.slackTime > 2.2) loseFish('Too slack — it shook the hook free');
     else if (S.fish.x > 1240) loseFish('It ran into the reeds and shook free');
     else if (S.stamina <= 0 || S.fish.x < 360) landFish();
   }
@@ -256,20 +279,44 @@ function drawPower() {
 }
 function drawFight() {
   if (S.mode !== 'fight' || !S.fish) return;
-  ctx.fillStyle = 'rgba(16,34,28,0.94)'; panel(250, 428, 540, 104, 16);
-  text('LINE TENSION', 274, 452, 19, '#ffffff');
-  text(S.surge > 0 ? 'IT SURGES — RELEASE!' : 'Hold to reel, ease off in the red', 766, 452, 17, S.surge > 0 ? '#ff8a7a' : '#bfe3cf', 'right');
-  const zones = [['#8aa3a8', 0, 0.3, 'SLACK'], ['#57cc7a', 0.3, 0.72, 'SWEET SPOT'], ['#e5484d', 0.72, 1, 'SNAP!']];
+  const inSweet = S.tension >= SWEET_LO && S.tension <= SWEET_HI;
+  const perfect = Math.abs(S.tension - 0.5) <= PERFECT_BAND;
+  const status = perfect ? 'PERFECT — DEAD CENTRE!'
+    : inSweet ? 'GREAT — IN THE SWEET SPOT'
+    : S.tension < SWEET_LO ? 'TOO SLACK — IT ESCAPES!'
+    : 'TOO HARD — THE LINE SNAPS!';
+  ctx.fillStyle = 'rgba(16,34,28,0.94)'; panel(220, 420, 600, 112, 16);
+  text('LINE TENSION', 244, 444, 19, '#ffffff');
+  text(status, 796, 444, 17, perfect ? '#ffd166' : inSweet ? '#57cc7a' : '#ff8a7a', 'right', 800);
+  const zones = [
+    ['#e2703a', 0, SWEET_LO, 'TOO SLACK'],
+    ['#57cc7a', SWEET_LO, SWEET_HI, 'SWEET SPOT'],
+    ['#e5484d', SWEET_HI, 1, 'TOO HARD'],
+  ];
   for (const [color, a, b, label] of zones) {
-    ctx.fillStyle = color; panel(274 + a * 492, 470, (b - a) * 492 - 4, 24, 7);
-    text(label, 274 + (a + b) / 2 * 492, 483, 14, '#10221c', 'center', 800);
+    ctx.fillStyle = color; panel(244 + a * 552, 462, (b - a) * 552 - 4, 26, 7);
+    if (label === 'SWEET SPOT') {
+      // split around the centred needle so neither word is hidden behind it
+      text('SWEET', 244 + 0.5 * 552 - 12, 476, 15, '#10221c', 'right', 800);
+      text('SPOT', 244 + 0.5 * 552 + 12, 476, 15, '#10221c', 'left', 800);
+    } else {
+      text(label, 244 + (a + b) / 2 * 552, 476, 15, '#10221c', 'center', 800);
+    }
   }
-  const px = 274 + Math.min(1, S.tension) * 492;
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 3, 464, 6, 36);
-  text('Fish stamina', 274, 516, 16, '#bfe3cf');
-  ctx.fillStyle = '#274b3a'; panel(400, 506, 280, 16, 8);
-  ctx.fillStyle = '#57cc7a'; panel(400, 506, 280 * Math.max(0, S.stamina), 16, 8);
-  text(Math.round(Math.max(0, S.stamina) * 100) + '%', 694, 515, 15, '#ffffff');
+  // gold band marking the PERFECT dead-centre window inside the sweet spot
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(244 + (0.5 - PERFECT_BAND) * 552, 462, PERFECT_BAND * 2 * 552, 6);
+  // needle, centred in the sweet spot when the fight is being won
+  const px = 244 + Math.min(1, S.tension) * 552;
+  ctx.fillStyle = '#10221c'; ctx.fillRect(px - 5, 456, 10, 38);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 3, 458, 6, 34);
+  ctx.beginPath();
+  ctx.moveTo(px, 492); ctx.lineTo(px - 9, 504); ctx.lineTo(px + 9, 504); ctx.closePath();
+  ctx.fillStyle = perfect ? '#ffd166' : inSweet ? '#57cc7a' : '#ff8a7a'; ctx.fill();
+  text('Fish stamina', 244, 518, 16, '#bfe3cf');
+  ctx.fillStyle = '#274b3a'; panel(372, 509, 300, 16, 8);
+  ctx.fillStyle = '#57cc7a'; panel(372, 509, 300 * Math.max(0, S.stamina), 16, 8);
+  text(Math.round(Math.max(0, S.stamina) * 100) + '%', 686, 518, 15, '#ffffff');
 }
 function drawCatchCard() {
   if (S.mode !== 'caught' || !S.lastCatch) return;
@@ -403,8 +450,8 @@ if (shot === '1') {
 if (shot === '2') {
   S.mode = 'fight'; S.minutes = 429; S.weather = 'clear';
   S.fish = { sp: SPECIES[4], kg: 4.82, x: 1010, y: 478, vx: 0 };
-  S.tension = 0.82; S.stamina = 0.46; S.surge = 1;
-  S.message = 'Hold to reel — ease off in the red';
+  S.tension = 0.5; S.stamina = 0.46; S.surge = 0;
+  S.message = 'Keep tension in the middle — slack escapes, hard snaps';
 }
 if (shot === '3') {
   S.mode = 'caught'; S.caughtToday = 8; S.coins = 1628; S.kgToday = 8.1; S.coinsToday = 674;
